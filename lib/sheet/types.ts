@@ -13,6 +13,8 @@ export interface CurrentRow {
   downloadAvailableRaw: string;
   downloadSize: string;
   completeOnCart: boolean;
+  /** Game-key card: the cart only unlocks a download. */
+  isKeyCard: boolean;
   cartCode: string;
   comments: string;
   lastCheckedRaw: string;

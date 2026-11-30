@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  cleanDisplayName, isCompleteOnCart, looksLikeRegion, normalizeName, normalizeRegion, parseRevision,
+  cleanDisplayName, isCompleteOnCart, isKeyCardRow, looksLikeRegion, normalizeName, normalizeRegion, parseRevision,
 } from "@/lib/sheet/normalize";
 
 describe("normalizeName", () => {
@@ -65,4 +65,17 @@ describe("isCompleteOnCart", () => {
     ["Yes*", "", false],
     ["yes", "", false],
   ])("(%s, %s) → %s", (dl, comment, out) => expect(isCompleteOnCart(dl, comment)).toBe(out));
+});
+
+describe("isKeyCardRow", () => {
+  test("Key in the download column, a key-card comment, or no revision", () => {
+    expect(isKeyCardRow("00", "Key", "Download updates to version 1.0.2")).toBe(true); // Pokopia
+    expect(isKeyCardRow("-", "Key", "Game key card")).toBe(true);
+    expect(isKeyCardRow("", "", "Game key card")).toBe(true);
+    expect(isKeyCardRow("-", "-", "")).toBe(true);
+  });
+  test("real carts are not key cards, even with 'key' in other text", () => {
+    expect(isKeyCardRow("001", "No", "Complete on cart")).toBe(false);
+    expect(isKeyCardRow("000", "Yes", "Download updates to version 3.0.10")).toBe(false); // KeyWe
+  });
 });

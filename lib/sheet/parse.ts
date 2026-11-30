@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import { cleanDisplayName, isCompleteOnCart, looksLikeRegion, normalizeName, normalizeRegion, parseRevision } from "./normalize";
+import { cleanDisplayName, isCompleteOnCart, isKeyCardRow, looksLikeRegion, normalizeName, normalizeRegion, parseRevision } from "./normalize";
 import { CURRENT_TABS, DRM_GID, PAST_TABS, SW2_COMPAT_GID } from "./sources";
 import { type CurrentRow, type GameNote, type Party, type PastRow, type Platform, type Snapshot, SheetFormatError } from "./types";
 
@@ -49,6 +49,7 @@ export function parseCurrentTab(
     }
     const rev = parseRevision(cell(col.revision));
     const comments = cell(col.comments);
+    const isKeyCard = isKeyCardRow(cell(col.revision), cell(col.download), comments);
     rows.push({
       platform: tab.platform,
       party: tab.party,
@@ -60,7 +61,8 @@ export function parseCurrentTab(
       versionOnCart: cell(col.version),
       downloadAvailableRaw: cell(col.download),
       downloadSize: cell(col.size),
-      completeOnCart: isCompleteOnCart(cell(col.download), comments),
+      completeOnCart: !isKeyCard && isCompleteOnCart(cell(col.download), comments),
+      isKeyCard,
       cartCode: cell(col.cartCode),
       comments,
       lastCheckedRaw: cell(col.lastChecked),

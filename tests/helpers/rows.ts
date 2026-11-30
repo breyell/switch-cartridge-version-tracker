@@ -14,6 +14,7 @@ export function row(over: Partial<CurrentRow> = {}): CurrentRow {
     downloadAvailableRaw: "Yes",
     downloadSize: "1 GB",
     completeOnCart: false,
+    isKeyCard: false,
     cartCode: "LA-H-TEST-EUR",
     comments: "",
     lastCheckedRaw: "",

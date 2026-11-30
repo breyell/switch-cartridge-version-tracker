@@ -43,3 +43,11 @@ export function isCompleteOnCart(downloadRaw: string, comments: string): boolean
   if (c.startsWith("download")) return false;
   return downloadRaw.trim().toLowerCase() === "no";
 }
+
+/** Game-key cards hold no game data: the sheet marks them "Key", says so in the comment, or gives no revision. */
+export function isKeyCardRow(revisionRaw: string, downloadRaw: string, comments: string): boolean {
+  if (downloadRaw.trim().toLowerCase() === "key") return true;
+  if (/game[\s-]key card/i.test(comments)) return true;
+  const rev = revisionRaw.trim();
+  return rev === "" || rev === "-";
+}
