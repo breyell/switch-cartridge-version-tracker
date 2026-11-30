@@ -1,0 +1,45 @@
+import { formatRevision } from "@/lib/sheet/format";
+import type { Platform } from "@/lib/sheet/types";
+import type { RevisionChoice } from "./collection";
+import type { RevisionRow } from "./queries";
+
+export interface RevisionOption {
+  value: string;
+  label: string;
+}
+
+type GameForOptions = { platform: Platform; regions: { region: string; rows: RevisionRow[] }[]; past: RevisionRow[] };
+
+/**
+ * Choices for "which revision do you own?" in a region: that region's current
+ * revisions, then older revisions (the sheet doesn't say which region those were),
+ * then "I don't know", plus "Game-key card" when the region has one.
+ */
+export function revisionOptions(game: GameForOptions, region: string): RevisionOption[] {
+  const current = game.regions.find((r) => r.region === region)?.rows ?? [];
+  const seen = new Set<string>();
+  const opts: RevisionOption[] = [];
+  const add = (r: RevisionRow, suffix: string) => {
+    if (r.revisionNumber === null) return;
+    const value = `known:${r.revisionNumber}:${r.revisionExtra}`;
+    if (seen.has(value)) return;
+    seen.add(value);
+    const extra = r.revisionExtra ? ` ${r.revisionExtra}` : "";
+    const version = r.versionOnCart && r.versionOnCart !== "-" ? `, v${r.versionOnCart}` : "";
+    opts.push({ value, label: `Rev ${formatRevision(r.revisionNumber, game.platform)}${extra}${version}${suffix}` });
+  };
+  [...current].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, ""));
+  [...game.past].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, " (earlier print)"));
+  opts.push({ value: "unknown", label: "I don’t know my revision" });
+  if (current.some((r) => r.revisionNumber === null)) opts.push({ value: "key_card", label: "Game-key card" });
+  return opts;
+}
+
+/** Strict parser for the option values above — server actions never trust form input. */
+export function parseRevisionChoice(value: string): RevisionChoice | null {
+  if (value === "unknown") return { kind: "unknown" };
+  if (value === "key_card") return { kind: "key_card" };
+  const m = /^known:(\d{1,4}):([A-Za-z0-9 ]{0,12})$/.exec(value);
+  if (!m) return null;
+  return { kind: "known", number: Number(m[1]), extra: m[2] };
+}

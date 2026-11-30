@@ -18,3 +18,14 @@ test("owned is newer than the sheet", () => expect(cartStatus({ ...base, ownedRe
 test("key-card rows in the region don't count as newer", () => {
   expect(cartStatus({ ...base, regionRows: rows([1], [null]) })).toBe("up_to_date");
 });
+
+import { collectionSummary } from "@/lib/collection/status";
+
+test("collectionSummary reads naturally for every count", () => {
+  expect(collectionSummary(0, 0)).toBe("You haven’t added any carts yet.");
+  expect(collectionSummary(0, 1)).toBe("Your cart is on the latest revision we know of.");
+  expect(collectionSummary(0, 3)).toBe("All 3 of your carts are on the latest revision we know of.");
+  expect(collectionSummary(1, 1)).toBe("Your cart has a newer revision.");
+  expect(collectionSummary(1, 3)).toBe("1 of your 3 carts has a newer revision.");
+  expect(collectionSummary(2, 3)).toBe("2 of your 3 carts have a newer revision.");
+});

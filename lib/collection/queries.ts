@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
-import { cartRevision, changeEvent, game, gameNote, syncRun } from "@/lib/db/schema";
+import { cartRevision, changeEvent, game, gameNote, ownedCart, syncRun, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
 import { normalizeName } from "@/lib/sheet/normalize";
 import type { Party, Platform } from "@/lib/sheet/types";
@@ -123,22 +123,36 @@ export interface ChangeListItem {
   createdAt: number;
 }
 
-export async function recentChanges(db: Db, limit: number, gameIds?: number[]): Promise<ChangeListItem[]> {
+const changeColumns = {
+  id: changeEvent.id,
+  gameId: changeEvent.gameId,
+  gameName: game.displayName,
+  platform: game.platform,
+  region: changeEvent.region,
+  kind: changeEvent.kind,
+  revisionNumber: changeEvent.revisionNumber,
+  completeOnCart: changeEvent.completeOnCart,
+  createdAt: changeEvent.createdAt,
+};
+
+export async function recentChanges(db: Db, limit: number): Promise<ChangeListItem[]> {
   return db
-    .select({
-      id: changeEvent.id,
-      gameId: changeEvent.gameId,
-      gameName: game.displayName,
-      platform: game.platform,
-      region: changeEvent.region,
-      kind: changeEvent.kind,
-      revisionNumber: changeEvent.revisionNumber,
-      completeOnCart: changeEvent.completeOnCart,
-      createdAt: changeEvent.createdAt,
-    })
+    .select(changeColumns)
     .from(changeEvent)
     .innerJoin(game, eq(game.id, changeEvent.gameId))
-    .where(gameIds ? inArray(changeEvent.gameId, gameIds.length ? gameIds : [-1]) : undefined)
+    .orderBy(desc(changeEvent.createdAt), desc(changeEvent.id))
+    .limit(limit);
+}
+
+/** Changes to games the user owns or watches (any region), newest first. */
+export async function recentChangesForUser(db: Db, userId: string, limit: number): Promise<ChangeListItem[]> {
+  const follows = sql`(exists (select 1 from ${ownedCart} where ${ownedCart.userId} = ${userId} and ${ownedCart.gameId} = ${changeEvent.gameId})
+    or exists (select 1 from ${watch} where ${watch.userId} = ${userId} and ${watch.gameId} = ${changeEvent.gameId}))`;
+  return db
+    .select(changeColumns)
+    .from(changeEvent)
+    .innerJoin(game, eq(game.id, changeEvent.gameId))
+    .where(follows)
     .orderBy(desc(changeEvent.createdAt), desc(changeEvent.id))
     .limit(limit);
 }

@@ -21,3 +21,11 @@ export function cartStatus(input: {
   if (newer.some((r) => r.completeOnCart)) return "complete_available";
   return newer.length ? "newer_available" : "up_to_date";
 }
+
+/** One-line summary of a collection, e.g. "2 of your 3 carts have a newer revision." */
+export function collectionSummary(behind: number, total: number): string {
+  if (total === 0) return "You haven’t added any carts yet.";
+  if (behind === 0) return total === 1 ? "Your cart is on the latest revision we know of." : `All ${total} of your carts are on the latest revision we know of.`;
+  if (total === 1) return "Your cart has a newer revision.";
+  return `${behind} of your ${total} carts ${behind === 1 ? "has" : "have"} a newer revision.`;
+}

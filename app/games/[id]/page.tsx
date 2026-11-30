@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StatusBadge } from "@/components/Badges";
+import { OwnCartForm } from "@/components/OwnCartForm";
 import { RegionTile } from "@/components/RegionTile";
+import { WatchControls } from "@/components/WatchControls";
+import { getSession } from "@/lib/auth/session";
+import { getCollection, getWatchlist } from "@/lib/collection/collection";
+import { revisionOptions } from "@/lib/collection/options";
 import { getGame, lastSync } from "@/lib/collection/queries";
 import { getDb } from "@/lib/db/client";
 import { formatDate } from "@/lib/format";
@@ -22,7 +28,13 @@ export default async function GamePage({ params }: Props) {
   const db = getDb();
   const g = await load((await params).id);
   if (!g) notFound();
-  const synced = await lastSync(db);
+  const [synced, session] = await Promise.all([lastSync(db), getSession()]);
+  const [owned, watches] = session
+    ? await Promise.all([getCollection(db, session.user.id), getWatchlist(db, session.user.id)])
+    : [[], []];
+  const mine = owned.filter((c) => c.gameId === g.id);
+  const watching = watches.filter((w) => w.gameId === g.id);
+  const regionCodes = g.regions.map((r) => r.region).filter((r) => r !== "Unknown");
   const drm = g.notes.some((n) => n.kind === "drm");
   const compat = g.notes.find((n) => n.kind === "sw2_compat");
 
@@ -39,7 +51,35 @@ export default async function GamePage({ params }: Props) {
         </p>
       )}
 
-      {/* Own / watch controls are added here in Task 11. */}
+      {session ? (
+        <section className="mt-8 grid gap-8 rounded-xl border border-line bg-surface p-5 lg:grid-cols-2">
+          <div>
+            <h2 className="text-lg font-bold">I own this</h2>
+            {mine.length > 0 && (
+              <ul className="mt-2 grid gap-1">
+                {mine.map((c) => (
+                  <li key={c.id} className="flex flex-wrap items-center gap-2">
+                    <span className="code">{c.region} {c.revisionNumber === null ? "" : `Rev ${formatRevision(c.revisionNumber, g.platform)}`}</span>
+                    <StatusBadge status={c.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3">
+              <OwnCartForm gameId={g.id} regions={regionCodes.map((region) => ({ region, options: revisionOptions(g, region) }))} />
+            </div>
+          </div>
+          <div>
+            <h2 className="text-lg font-bold">Watch for new revisions</h2>
+            <p className="text-sm text-muted">Don’t own it yet? Get an email when a new revision appears.</p>
+            <div className="mt-3"><WatchControls gameId={g.id} regions={regionCodes} watches={watching} /></div>
+          </div>
+        </section>
+      ) : (
+        <p className="mt-6">
+          <Link href="/signup" className="underline">Create an account</Link> to track which revision you own and get an email when a newer one appears.
+        </p>
+      )}
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {g.regions.map((r) => <RegionTile key={r.region} region={r.region} rows={r.rows} platform={g.platform} />)}

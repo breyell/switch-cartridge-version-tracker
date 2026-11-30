@@ -1,0 +1,33 @@
+import { expect, test } from "vitest";
+import { parseRevisionChoice, revisionOptions } from "@/lib/collection/options";
+
+const rev = (revisionNumber: number | null, revisionExtra = "", isCurrent = true, region: string | null = "EUR") =>
+  ({ revisionNumber, revisionExtra, isCurrent, region, versionOnCart: "1.0", completeOnCart: false }) as never;
+
+test("revisionOptions: region's current revisions first (newest first), then other past ones, then unknown", () => {
+  const opts = revisionOptions({ platform: "switch1", regions: [{ region: "EUR", rows: [rev(9), rev(7)] }], past: [rev(0, "", false, null), rev(7, "", false, null)] }, "EUR");
+  expect(opts.map((o) => o.value)).toEqual(["known:9:", "known:7:", "known:0:", "unknown"]);
+  expect(opts[0].label).toContain("Rev 009");
+  expect(opts.at(-1)?.label).toMatch(/don.t know/i);
+});
+
+test("revisionOptions offers key card only when the region has one", () => {
+  const withKey = revisionOptions({ platform: "switch2", regions: [{ region: "JPN", rows: [rev(null)] }], past: [] }, "JPN");
+  expect(withKey.map((o) => o.value)).toEqual(["unknown", "key_card"]);
+});
+
+test("revisionOptions keeps print-code extras", () => {
+  const opts = revisionOptions({ platform: "switch1", regions: [{ region: "USA", rows: [rev(0, "59G", true, "USA")] }], past: [] }, "USA");
+  expect(opts[0]).toMatchObject({ value: "known:0:59G" });
+  expect(opts[0].label).toContain("59G");
+});
+
+test("parseRevisionChoice round-trips and rejects junk", () => {
+  expect(parseRevisionChoice("known:9:")).toEqual({ kind: "known", number: 9, extra: "" });
+  expect(parseRevisionChoice("known:0:59G")).toEqual({ kind: "known", number: 0, extra: "59G" });
+  expect(parseRevisionChoice("unknown")).toEqual({ kind: "unknown" });
+  expect(parseRevisionChoice("key_card")).toEqual({ kind: "key_card" });
+  for (const bad of ["", "known", "known:-1:", "known:abc:", "known:1:" + "x".repeat(40), "admin", "known:99999:"]) {
+    expect(parseRevisionChoice(bad)).toBeNull();
+  }
+});

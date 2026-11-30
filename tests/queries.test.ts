@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { game } from "@/lib/db/schema";
-import { getGame, lastSync, recentChanges, searchGames } from "@/lib/collection/queries";
+import { getGame, lastSync, recentChanges, recentChangesForUser, searchGames } from "@/lib/collection/queries";
+import { seedOwned, seedUser, seedWatch } from "./helpers/seed";
 import { runSync } from "@/lib/sync/run";
 import { createTestDb, type TestDb } from "./helpers/db";
 import { fixtureTabs, sheetFetcher } from "./helpers/sheet";
@@ -84,4 +85,13 @@ test("recentChanges lists events newest first with game names", async () => {
 
 test("lastSync reports the latest successful run", async () => {
   expect(await lastSync(t.db)).toMatchObject({ finishedAt: 3000, status: "ok" });
+});
+
+test("recentChangesForUser only lists games the user owns or watches", async () => {
+  await seedUser(t.db, "fan");
+  await seedOwned(t.db, "fan", await idOf("1-2-switch"));
+  expect((await recentChangesForUser(t.db, "fan", 10)).map((c) => c.gameName)).toEqual(["1-2-Switch"]);
+  await seedWatch(t.db, "fan", await idOf("astral chain"));
+  expect((await recentChangesForUser(t.db, "fan", 10)).map((c) => c.gameName)).toEqual(["Astral Chain", "1-2-Switch"]);
+  expect(await recentChangesForUser(t.db, "nobody", 10)).toEqual([]);
 });

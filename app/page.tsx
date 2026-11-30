@@ -2,12 +2,20 @@ import Link from "next/link";
 import { ChangeList } from "@/components/ChangeList";
 import { GameSearch } from "@/components/GameSearch";
 import { getSession } from "@/lib/auth/session";
-import { recentChanges } from "@/lib/collection/queries";
+import { getCollection } from "@/lib/collection/collection";
+import { collectionSummary } from "@/lib/collection/status";
+import { recentChanges, recentChangesForUser } from "@/lib/collection/queries";
 import { getDb } from "@/lib/db/client";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const [{ deleted }, session] = await Promise.all([searchParams, getSession()]);
-  const changes = await recentChanges(getDb(), 8);
+  const db = getDb();
+  const [changes, carts, myChanges] = await Promise.all([
+    recentChanges(db, 8),
+    session ? getCollection(db, session.user.id) : Promise.resolve([]),
+    session ? recentChangesForUser(db, session.user.id, 5) : Promise.resolve([]),
+  ]);
+  const behind = carts.filter((c) => c.status === "newer_available" || c.status === "complete_available").length;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10">
@@ -29,6 +37,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         </div>
         <ExampleCart />
       </section>
+
+      {session && (
+        <section className="mt-12 rounded-xl border border-line bg-surface p-5">
+          <h2 className="text-xl font-bold">
+            {collectionSummary(behind, carts.length)}
+          </h2>
+          <p className="mt-1"><Link href="/collection" className="underline">Go to my carts</Link></p>
+          {myChanges.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-semibold">Recent changes to your games</h3>
+              <div className="mt-2"><ChangeList changes={myChanges} empty="" /></div>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="mt-16">
         <div className="flex items-baseline justify-between gap-4">
