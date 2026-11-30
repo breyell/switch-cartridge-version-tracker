@@ -4,7 +4,9 @@
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "dependencies": {
+    "@better-auth/passkey": "^1.7.29",
     "@vinext/cloudflare": "^1.5.0",
+    "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "papaparse": "^5.7.1",
     "react": "latest",
@@ -32,13 +34,14 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "vite dev --port 5173 --strictPort",
     "build": "vite build",
     "start": "vite preview",
     "deploy": "vinext-cloudflare deploy",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "cf d1 migrations apply cart-revisions --local --dir migrations",
-    "db:migrate:remote": "cf d1 migrations apply $D1_DATABASE_ID --dir migrations"
+    "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
+    "db:migrate:remote": "cf d1 migrations apply $D1_DATABASE_ID",
+    "auth:generate": "npx -y auth@latest generate --config lib/auth/cli-config.ts --adapter drizzle --dialect sqlite --output lib/db/auth-schema.ts -y"
   }
 }

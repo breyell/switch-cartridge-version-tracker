@@ -9,3 +9,5 @@ export const syncRun = sqliteTable("sync_run", {
   warningsJson: text("warnings_json"),
   error: text("error"),
 });
+
+export * from "./auth-schema";
