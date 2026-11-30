@@ -6,4 +6,5 @@ import { createAuth } from "./auth";
 export const auth = createAuth(drizzle({} as D1Database, { schema }), {
   appUrl: "http://localhost:5173",
   secret: "cli-only-secret-cli-only-secret-cli",
+  sendEmail: async () => {},
 });
