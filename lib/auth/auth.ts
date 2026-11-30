@@ -3,6 +3,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha } from "better-auth/plugins/captcha";
 import { passkey } from "@better-auth/passkey";
+import { and, eq, lt } from "drizzle-orm";
+import { passkey as passkeyTable, session as sessionTable } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
 import type { SendEmailFn } from "@/lib/email/send";
 import { resetPasswordEmail, verificationEmail } from "./emails";
@@ -55,11 +57,19 @@ export function createAuth(db: Db, config: AuthConfig) {
       minPasswordLength: 10,
       requireEmailVerification: false,
       revokeSessionsOnPasswordReset: true,
+      // A reset is a "take the account back" moment: drop passkeys someone else may have added.
+      onPasswordReset: async ({ user }) => {
+        await db.delete(passkeyTable).where(eq(passkeyTable.userId, user.id));
+      },
       sendResetPassword: async ({ user, url }) => config.sendEmail(resetPasswordEmail(user.email, url, SITE_NAME)),
     },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
+      // Sessions opened before the address was proven may belong to whoever typed it in: end them.
+      afterEmailVerification: async (user) => {
+        await db.delete(sessionTable).where(and(eq(sessionTable.userId, user.id), lt(sessionTable.createdAt, new Date())));
+      },
       sendVerificationEmail: async ({ user, url }) => config.sendEmail(verificationEmail(user.email, url, SITE_NAME)),
     },
     hooks: { before: securityHooks },

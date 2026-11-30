@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { createAuth } from "@/lib/auth/auth";
-import { user } from "@/lib/db/schema";
+import { passkey, user } from "@/lib/db/schema";
 import type { OutgoingEmail } from "@/lib/email/send";
 import { createTestDb, type TestDb } from "./helpers/db";
 
@@ -66,4 +66,32 @@ test("resetting the password signs out every existing session", async () => {
   expect((await call(auth, "/reset-password", { body: { newPassword: "brand-new-horse-2", token } })).status).toBe(200);
   const session = await call(auth, "/get-session", { cookie });
   expect(await session.json()).toBeNull();
+});
+
+test("verifying an email signs out sessions created before verification", async () => {
+  t = await createTestDb();
+  const auth = setup();
+  const attackerCookie = await signUp(auth, "victim@example.com");
+  const url = new URL(/(http:\/\/\S+verify-email\S+)/.exec(outbox[0].text)![1]);
+  await call(auth, `/verify-email${url.search}`);
+  const session = await call(auth, "/get-session", { cookie: attackerCookie });
+  expect(await session.json()).toBeNull();
+  const [u] = await t.db.select().from(user).where(eq(user.email, "victim@example.com"));
+  expect(u.emailVerified).toBe(true);
+});
+
+test("resetting the password removes every passkey", async () => {
+  t = await createTestDb();
+  const auth = setup();
+  await signUp(auth, "k@example.com");
+  const [u] = await t.db.select().from(user).where(eq(user.email, "k@example.com"));
+  await t.db.insert(passkey).values({
+    id: "pk1", name: "attacker", publicKey: "pk", userId: u.id, credentialID: "cred", counter: 0, deviceType: "singleDevice",
+    backedUp: false, createdAt: new Date(),
+  });
+  outbox.splice(0);
+  await call(auth, "/request-password-reset", { body: { email: "k@example.com", redirectTo: "/reset-password" } });
+  const token = /reset-password\/([^?\s]+)/.exec(outbox[0].text)![1];
+  await call(auth, "/reset-password", { body: { newPassword: "brand-new-horse-2", token } });
+  expect(await t.db.select().from(passkey).where(eq(passkey.userId, u.id))).toHaveLength(0);
 });
