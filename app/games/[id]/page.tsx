@@ -82,7 +82,7 @@ export default async function GamePage({ params }: Props) {
       )}
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {g.regions.map((r) => <RegionTile key={r.region} region={r.region} rows={r.rows} platform={g.platform} />)}
+        {g.regions.map((r) => <RegionTile key={r.region} gameId={g.id} region={r.region} rows={r.rows} platform={g.platform} />)}
       </div>
 
       {(drm || compat) && (

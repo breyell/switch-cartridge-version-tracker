@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { parseRevisionChoice, revisionOptions } from "@/lib/collection/options";
 
-const rev = (revisionNumber: number | null, revisionExtra = "", isCurrent = true, region: string | null = "EUR") =>
-  ({ revisionNumber, revisionExtra, isCurrent, region, versionOnCart: "1.0", completeOnCart: false }) as never;
+const rev = (revisionNumber: number | null, revisionExtra = "", isCurrent = true, region: string | null = "EUR", isKeyCard = revisionNumber === null) =>
+  ({ revisionNumber, revisionExtra, isCurrent, region, versionOnCart: "1.0", completeOnCart: false, isKeyCard }) as never;
 
 test("revisionOptions: region's current revisions first (newest first), then other past ones, then unknown", () => {
   const opts = revisionOptions({ platform: "switch1", regions: [{ region: "EUR", rows: [rev(9), rev(7)] }], past: [rev(0, "", false, null), rev(7, "", false, null)] }, "EUR");
@@ -14,6 +14,16 @@ test("revisionOptions: region's current revisions first (newest first), then oth
 test("revisionOptions offers key card only when the region has one", () => {
   const withKey = revisionOptions({ platform: "switch2", regions: [{ region: "JPN", rows: [rev(null)] }], past: [] }, "JPN");
   expect(withKey.map((o) => o.value)).toEqual(["unknown", "key_card"]);
+});
+
+test("a key card with a revision number is offered only as a key card", () => {
+  const opts = revisionOptions({ platform: "switch2", regions: [{ region: "JPN", rows: [rev(0, "", true, "JPN", true)] }], past: [] }, "JPN");
+  expect(opts.map((o) => o.value)).toEqual(["unknown", "key_card"]);
+});
+
+test("a region with only real carts offers no key-card choice", () => {
+  const opts = revisionOptions({ platform: "switch2", regions: [{ region: "EUR", rows: [rev(1)] }], past: [] }, "EUR");
+  expect(opts.map((o) => o.value)).toEqual(["known:1:", "unknown"]);
 });
 
 test("revisionOptions keeps print-code extras", () => {

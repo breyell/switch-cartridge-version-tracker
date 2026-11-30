@@ -11,6 +11,10 @@ export function DownloadBadge({ size }: { size?: string }) {
   return <span className={`${base} border border-line text-muted`}>Download needed{known ? ` (${size})` : ""}</span>;
 }
 
+export function KeyCardBadge() {
+  return <span className={`${base} border border-dashed border-ink text-ink`}>Game-key card · download required</span>;
+}
+
 const STATUS: Record<CartStatus, { label: string; cls: string }> = {
   up_to_date: { label: "Up to date", cls: "border border-line text-muted" },
   newer_available: { label: "Newer revision available", cls: "bg-newer-bg text-newer" },

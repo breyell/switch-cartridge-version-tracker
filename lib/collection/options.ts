@@ -20,7 +20,7 @@ export function revisionOptions(game: GameForOptions, region: string): RevisionO
   const seen = new Set<string>();
   const opts: RevisionOption[] = [];
   const add = (r: RevisionRow, suffix: string) => {
-    if (r.revisionNumber === null) return;
+    if (r.revisionNumber === null || r.isKeyCard) return;
     const value = `known:${r.revisionNumber}:${r.revisionExtra}`;
     if (seen.has(value)) return;
     seen.add(value);
@@ -31,7 +31,7 @@ export function revisionOptions(game: GameForOptions, region: string): RevisionO
   [...current].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, ""));
   [...game.past].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, " (earlier print)"));
   opts.push({ value: "unknown", label: "I don’t know my revision" });
-  if (current.some((r) => r.revisionNumber === null)) opts.push({ value: "key_card", label: "Game-key card" });
+  if (current.some((r) => r.isKeyCard)) opts.push({ value: "key_card", label: "Game-key card" });
   return opts;
 }
 
