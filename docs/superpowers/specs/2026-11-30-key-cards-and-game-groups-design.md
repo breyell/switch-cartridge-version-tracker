@@ -30,7 +30,7 @@ Approved 2026-11-30.
 
 ## Design
 
-- **Key cards.** New `is_key_card` on `cart_revision`. A row is a key card when *Download Available?* is `Key`, the comment starts "game key card", or the revision is blank/`-`. UI uses this flag instead of `revisionNumber === null`:
+- **Key cards.** New `is_key_card` on `cart_revision`. A row is a key card when *Download Available?* is `Key` or the comment says "game key card". *(Changed during review: the blank/`-` revision rule was dropped. On the live sheet every real key card says `Key`, and blank revisions only matched real carts like Narita Boy.)* UI uses this flag instead of `revisionNumber === null`:
   - Region tile: "Game-key card" headline plus a "Download required" note; any revision shown as secondary.
   - Browse: a "Key card" tag on rows where every current listing is a key card; "Some key cards" when mixed.
   - Revision choices: the existing "Game-key card" option appears when the region has a key-card row.

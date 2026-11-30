@@ -13,7 +13,8 @@ All revision data comes from the [Nintendo Revised community spreadsheet](https:
 1. **Daily sync** (`worker/index.ts` → `lib/scheduled.ts`, cron `0 6 * * *` UTC) downloads each sheet tab as CSV, parses and normalises it (`lib/sheet/*`), and sanity-checks it. The sync is abandoned with **no writes and no emails** if any tab fails to download, isn't CSV, is missing a column, or loses more than 20% of its rows.
 2. It compares every game + region against the **highest revision ever seen** (`revision_high_water`). A higher number creates a `new_revision` event. Because the comparison is against the highest ever seen, a revision that is lowered by mistake and later restored never alerts twice. The very first sync is only a baseline.
 3. The whole snapshot is written to D1 in **one atomic batch**. Rows are sent as JSON and expanded with `json_each`, so about 4,300 rows need only a handful of statements.
-4. **Digests** (`lib/notify/*`): each verified user whose owned or watched carts are affected gets **one email per day at most**, with one-click unsubscribe. Sent events are recorded so nobody is emailed twice, and a failed send is retried for 7 days.
+4. **Versions and key cards:** every version of a game (Switch 1 cart, Switch 2 Edition, "Switch 2 Edition + DLC" bundles) shares a `family_key` (`lib/sheet/family.ts`, with a short hand-kept alias list for names too different to match), so Browse and the game page show them together, one section per version. Rows with "Key" in *Download Available?* or a "Game key card" comment are stored as game-key cards and labelled as such.
+5. **Digests** (`lib/notify/*`): each verified user whose owned or watched carts are affected gets **one email per day at most**, with one-click unsubscribe. Sent events are recorded so nobody is emailed twice, and a failed send is retried for 7 days.
 
 ## Local development
 
