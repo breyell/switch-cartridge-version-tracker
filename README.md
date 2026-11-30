@@ -14,7 +14,8 @@ All revision data comes from the [Nintendo Revised community spreadsheet](https:
 2. It compares every game + region against the **highest revision ever seen** (`revision_high_water`). A higher number creates a `new_revision` event. Because the comparison is against the highest ever seen, a revision that is lowered by mistake and later restored never alerts twice. The very first sync is only a baseline.
 3. The whole snapshot is written to D1 in **one atomic batch**. Rows are sent as JSON and expanded with `json_each`, so about 4,300 rows need only a handful of statements.
 4. **Versions and key cards:** every version of a game (Switch 1 cart, Switch 2 Edition, "Switch 2 Edition + DLC" bundles) shares a `family_key` (`lib/sheet/family.ts`, with a short hand-kept alias list for names too different to match), so Browse and the game page show them together, one section per version. Rows with "Key" in *Download Available?* or a "Game key card" comment are stored as game-key cards and labelled as such.
-5. **Digests** (`lib/notify/*`): each verified user whose owned or watched carts are affected gets **one email per day at most**, with one-click unsubscribe. Sent events are recorded so nobody is emailed twice, and a failed send is retried for 7 days.
+5. **Images** (`lib/images/*`): after the sync, the job finds box art and a cartridge photo for up to 150 versions and copies them into the R2 bucket `cart-revisions-images`; pages load them from `/img/…`, which serves only images recorded in `version_image`. Switch 1 art comes from [GameTDB](https://www.gametdb.com/) by the product code in the cart code (`LA-H-ACBAA-USA` → `ACBAA`), preferring US, then English (CA, EN, AU), then other regions. Switch 2 versions are never looked up on GameTDB, because their codes collide with Switch 1 ones; their box art comes from IGDB by exact name when `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` are set. Anything without an image shows a drawn placeholder. Missing images, and found ones from outside the US, are re-checked after 30 days.
+6. **Digests** (`lib/notify/*`): each verified user whose owned or watched carts are affected gets **one email per day at most**, with one-click unsubscribe. Sent events are recorded so nobody is emailed twice, and a failed send is retried for 7 days.
 
 ## Local development
 
@@ -49,6 +50,7 @@ pnpm test:e2e    # Playwright with your installed Chrome; needs network (syncs t
 
 Live at **https://cart-revisions.breyell.workers.dev**, on the Workers Paid account (ID `f352fb536ff5675d7842403ecac14aa2`, set in `cloudflare.config.ts`):
 
+- **R2:** `cart-revisions-images` (box and cartridge images).
 - **D1:** `cart-revisions` (`698b48e3-3dfe-4838-9392-4480b9ddfde4`); migrations go through `pnpm db:migrate:remote`.
 - **Cron:** `0 6 * * *` UTC.
 - **Turnstile:** widget "Cart Revisions" for the workers.dev hostname; its site key is in the config.
@@ -69,6 +71,14 @@ Run the daily job by hand (for example after a deploy) with:
 curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/sync -H "x-sync-secret: <SYNC_SECRET>"
 ```
 
+Images arrive with the daily job, 150 versions at a time. To push a batch through now (`?limit=N` for a smaller one), or to remove a wrong image so the placeholder shows from then on:
+
+```bash
+curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/images -H "x-sync-secret: <SYNC_SECRET>"
+curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/images/block -H "x-sync-secret: <SYNC_SECRET>" \
+  -H "content-type: application/json" -d '{"gameId": 123, "kind": "box"}'   # kind: box or cart
+```
+
 ### Turning on email (and moving to your own domain)
 
 1. Pick a domain or subdomain on the account, for example `carts.retrohardwaretracker.com`, and add it to the Worker with `domains: ["carts.retrohardwaretracker.com"]` in `cloudflare.config.ts`.
@@ -84,4 +94,4 @@ When email turns on, digests also cover changes from the previous 7 days that ar
 
 ## Credits
 
-Revision data © the Nintendo Revised community. This is an unofficial fan project and isn't affiliated with Nintendo.
+Revision data © the Nintendo Revised community. Box and cartridge images: GameTDB and IGDB. This is an unofficial fan project and isn't affiliated with Nintendo.
