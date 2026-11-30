@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
+import { familyKey } from "@/lib/sheet/family";
 import type { ChangeEventDraft, Snapshot } from "@/lib/sheet/types";
 import { KEY_SEP, regionKey } from "./diff";
 
@@ -57,19 +58,20 @@ export async function writeSnapshot(
   const d1 = db.$client;
   const stmts: D1PreparedStatement[] = [];
 
-  const games = new Map<string, { platform: string; party: string; nameKey: string; displayName: string }>();
+  const games = new Map<string, { platform: string; party: string; nameKey: string; displayName: string; familyKey: string }>();
   for (const r of snapshot.current) {
     const key = `${r.platform}|${r.nameKey}`;
-    if (!games.has(key)) games.set(key, { platform: r.platform, party: r.party, nameKey: r.nameKey, displayName: r.displayName });
+    if (!games.has(key)) games.set(key, { platform: r.platform, party: r.party, nameKey: r.nameKey, displayName: r.displayName, familyKey: familyKey(r.nameKey) });
   }
   for (const part of chunks([...games.values()])) {
     stmts.push(
       d1
         .prepare(
-          `INSERT INTO game (platform, party, name_key, display_name, first_seen_at, last_seen_at, missing_since)
-           SELECT ${j("platform")}, ${j("party")}, ${j("nameKey")}, ${j("displayName")}, ?2, ?2, NULL
+          `INSERT INTO game (platform, party, name_key, display_name, family_key, first_seen_at, last_seen_at, missing_since)
+           SELECT ${j("platform")}, ${j("party")}, ${j("nameKey")}, ${j("displayName")}, ${j("familyKey")}, ?2, ?2, NULL
            FROM json_each(?1) j WHERE true
-           ON CONFLICT (platform, name_key) DO UPDATE SET last_seen_at = excluded.last_seen_at, missing_since = NULL`,
+           ON CONFLICT (platform, name_key) DO UPDATE SET last_seen_at = excluded.last_seen_at, missing_since = NULL,
+             display_name = excluded.display_name, family_key = excluded.family_key`,
         )
         .bind(JSON.stringify(part), now),
     );
@@ -78,16 +80,16 @@ export async function writeSnapshot(
 
   stmts.push(d1.prepare(`DELETE FROM cart_revision`));
   const revisionInsert = `INSERT INTO cart_revision (game_id, region, revision_number, revision_extra, version_on_cart,
-      download_available_raw, download_size, complete_on_cart, cart_code, comments, last_checked_raw, source_gid, is_current)
+      download_available_raw, download_size, complete_on_cart, is_key_card, cart_code, comments, last_checked_raw, source_gid, is_current)
     SELECT g.id, ${j("region")}, ${j("revisionNumber")}, ${j("revisionExtra")}, ${j("versionOnCart")},
-      ${j("downloadAvailableRaw")}, ${j("downloadSize")}, ${j("completeOnCart")}, ${j("cartCode")}, ${j("comments")},
+      ${j("downloadAvailableRaw")}, ${j("downloadSize")}, ${j("completeOnCart")}, ${j("isKeyCard")}, ${j("cartCode")}, ${j("comments")},
       ${j("lastCheckedRaw")}, ${j("sourceGid")}, ?2
     FROM json_each(?1) j ${GAME_JOIN}`;
   for (const part of chunks(snapshot.current)) {
-    stmts.push(d1.prepare(revisionInsert).bind(JSON.stringify(part.map((r) => ({ ...r, completeOnCart: r.completeOnCart ? 1 : 0 }))), 1));
+    stmts.push(d1.prepare(revisionInsert).bind(JSON.stringify(part.map((r) => ({ ...r, completeOnCart: r.completeOnCart ? 1 : 0, isKeyCard: r.isKeyCard ? 1 : 0 }))), 1));
   }
   const past = snapshot.past.map((r) => ({
-    ...r, region: null, downloadAvailableRaw: "", downloadSize: "", completeOnCart: 0, cartCode: "", lastCheckedRaw: "",
+    ...r, region: null, downloadAvailableRaw: "", downloadSize: "", completeOnCart: 0, isKeyCard: 0, cartCode: "", lastCheckedRaw: "",
   }));
   for (const part of chunks(past)) stmts.push(d1.prepare(revisionInsert).bind(JSON.stringify(part), 0));
 

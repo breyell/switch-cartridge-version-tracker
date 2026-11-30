@@ -15,11 +15,13 @@ export const game = sqliteTable(
     party: text("party", { enum: ["first", "third"] }).notNull(),
     nameKey: text("name_key").notNull(),
     displayName: text("display_name").notNull(),
+    /** Versions of one game (Switch 1, Switch 2 Edition, + DLC) share this; see lib/sheet/family.ts. */
+    familyKey: text("family_key").notNull().default(""),
     firstSeenAt: ms("first_seen_at").notNull(),
     lastSeenAt: ms("last_seen_at").notNull(),
     missingSince: ms("missing_since"),
   },
-  (t) => [uniqueIndex("game_platform_name_key").on(t.platform, t.nameKey)],
+  (t) => [uniqueIndex("game_platform_name_key").on(t.platform, t.nameKey), index("game_family_key").on(t.familyKey)],
 );
 
 export const cartRevision = sqliteTable(
@@ -34,6 +36,7 @@ export const cartRevision = sqliteTable(
     downloadAvailableRaw: text("download_available_raw").notNull().default(""),
     downloadSize: text("download_size").notNull().default(""),
     completeOnCart: bool("complete_on_cart").notNull().default(false),
+    isKeyCard: bool("is_key_card").notNull().default(false),
     cartCode: text("cart_code").notNull().default(""),
     comments: text("comments").notNull().default(""),
     lastCheckedRaw: text("last_checked_raw").notNull().default(""),

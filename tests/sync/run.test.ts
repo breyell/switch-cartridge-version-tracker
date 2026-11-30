@@ -24,6 +24,35 @@ describe("runSync", () => {
     expect(await gameRow("1-2-switch")).toBeDefined();
   });
 
+  test("versions of one game share a family key", async () => {
+    t = await createTestDb();
+    await runSync(t.db, { fetcher: sheetFetcher(fixtureTabs()), now: 1000 });
+    const s1 = await gameRow("animal crossing: new horizons");
+    const s2 = await gameRow("animal crossing: new horizons - nintendo switch 2 edition");
+    expect(s1.familyKey).toBe("animal crossing new horizons");
+    expect(s2.familyKey).toBe(s1.familyKey);
+  });
+
+  test("key-card rows are flagged", async () => {
+    t = await createTestDb();
+    await runSync(t.db, { fetcher: sheetFetcher(fixtureTabs()), now: 1000 });
+    const flags = async (nameKey: string) =>
+      (await t.db.select({ k: cartRevision.isKeyCard }).from(cartRevision)
+        .innerJoin(game, eq(game.id, cartRevision.gameId))
+        .where(and(eq(game.nameKey, nameKey), eq(cartRevision.isCurrent, true)))).map((r) => r.k);
+    expect(await flags("bravely default: flying fairy hd remaster")).toEqual([true, true, true]);
+    expect(new Set(await flags("1-2-switch"))).toEqual(new Set([false]));
+  });
+
+  test("a display name re-spelled on the sheet is updated", async () => {
+    t = await createTestDb();
+    const tabs = fixtureTabs();
+    await runSync(t.db, { fetcher: sheetFetcher(tabs), now: 1000 });
+    tabs["0"] = tabs["0"].replaceAll("1-2-Switch,", "1-2-SWITCH,");
+    await runSync(t.db, { fetcher: sheetFetcher(tabs), now: 2000 });
+    expect((await gameRow("1-2-switch")).displayName).toBe("1-2-SWITCH");
+  });
+
   test("a bumped revision creates one event and keeps the game id", async () => {
     t = await createTestDb();
     const tabs = fixtureTabs();
