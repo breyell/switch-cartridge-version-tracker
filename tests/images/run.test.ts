@@ -1,0 +1,183 @@
+import { afterEach, expect, test } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { cartRevision, game, versionImage } from "@/lib/db/schema";
+import type { Db } from "@/lib/db/types";
+import { blockImage, runImageBatch } from "@/lib/images/run";
+import { createTestEnv, type TestEnv } from "../helpers/db";
+
+let t: TestEnv;
+afterEach(async () => t?.dispose());
+
+const DAY = 86_400_000;
+const T0 = 1_000_000_000_000;
+const JPEG = { status: 200, type: "image/jpeg", bytes: 1000 };
+const PNG = { status: 200, type: "image/png", bytes: 1000 };
+type Reply = { status: number; type?: string; bytes?: number } | "throw";
+
+/** A fetch stub: URL → reply; anything else is a 404. Records every URL asked for. */
+function fakeFetch(replies: Record<string, Reply>) {
+  const urls: string[] = [];
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    urls.push(url);
+    const r = replies[url];
+    if (r === "throw") throw new TypeError("network down");
+    if (!r) return new Response("not found", { status: 404 });
+    return new Response(new Uint8Array(r.bytes ?? 10), { status: r.status, headers: { "content-type": r.type ?? "text/html" } });
+  }) as typeof fetch;
+  return { fetcher, urls };
+}
+
+const tdb = (kind: "cover" | "cart", region: string, id: string) =>
+  `https://art.gametdb.com/switch/${kind}/${region}/${id}.${kind === "cover" ? "jpg" : "png"}`;
+
+async function seedVersion(db: Db, name: string, platform: "switch1" | "switch2", rows: { region: string; cartCode: string }[]) {
+  const [g] = await db
+    .insert(game)
+    .values({ platform, party: "first", nameKey: name.toLowerCase(), displayName: name, familyKey: name.toLowerCase(), firstSeenAt: 0, lastSeenAt: 0 })
+    .returning();
+  for (const r of rows) await db.insert(cartRevision).values({ gameId: g.id, region: r.region, cartCode: r.cartCode, sourceGid: "0", isCurrent: true });
+  return g.id;
+}
+
+const rowFor = async (db: Db, gameId: number, kind: "box" | "cart") =>
+  (await db.select().from(versionImage).where(and(eq(versionImage.gameId, gameId), eq(versionImage.kind, kind))))[0];
+
+test("stores the best available image and records it", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "EUR", cartCode: "LA-H-ACBAA-EUR" }]);
+  const f = fakeFetch({ [tdb("cover", "EN", "ACBAA")]: JPEG, [tdb("cover", "JA", "ACBAA")]: JPEG });
+  const r = await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 });
+  expect(r).toMatchObject({ versions: 1, found: 1, missing: 1, errors: 0 });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", source: "gametdb", region: "EN", r2Key: "gametdb/box/EN/ACBAA.jpg", checkedAt: T0 });
+  const obj = await t.bucket.get("gametdb/box/EN/ACBAA.jpg");
+  expect(obj?.httpMetadata?.contentType).toBe("image/jpeg");
+  expect(f.urls).not.toContain(tdb("cover", "JA", "ACBAA"));
+  expect(await rowFor(t.db, id, "cart")).toMatchObject({ status: "missing", r2Key: null });
+});
+
+test("never requests GameTDB for switch 2", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Donkey Kong Bananza", "switch2", [{ region: "USA", cartCode: "LB-AAACA-USA-0" }]);
+  const f = fakeFetch({ [tdb("cover", "US", "AAACA")]: JPEG, [tdb("cart", "US", "AAACA")]: PNG });
+  await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 });
+  expect(f.urls.filter((u) => u.includes("gametdb"))).toEqual([]);
+  expect((await rowFor(t.db, id, "box")).status).toBe("missing");
+  expect((await rowFor(t.db, id, "cart")).status).toBe("missing");
+});
+
+test("switch 2 box art comes from the box finder", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Donkey Kong Bananza", "switch2", [{ region: "USA", cartCode: "LB-AAACA-USA-0" }]);
+  const url = "https://images.example/abc.jpg";
+  const f = fakeFetch({ [url]: JPEG });
+  await runImageBatch(t.db, t.bucket, {
+    fetcher: f.fetcher, now: T0,
+    switch2Box: async (v) => (v.id === id ? [{ source: "igdb", region: "US", url, key: "igdb/box/abc.jpg", rank: 0 }] : []),
+  });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", source: "igdb", r2Key: "igdb/box/abc.jpg" });
+});
+
+test("rejects non-image and oversized responses", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  const f = fakeFetch({
+    [tdb("cover", "US", "ACBAA")]: { status: 200, type: "text/html" },
+    [tdb("cover", "CA", "ACBAA")]: { status: 200, type: "image/jpeg", bytes: 3 * 1024 * 1024 },
+    [tdb("cover", "EN", "ACBAA")]: JPEG,
+    [tdb("cart", "US", "ACBAA")]: { status: 200, type: "text/html" },
+  });
+  await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", region: "EN" });
+  expect(await t.bucket.head("gametdb/box/US/ACBAA.jpg")).toBeNull();
+  expect(await t.bucket.head("gametdb/box/CA/ACBAA.jpg")).toBeNull();
+  expect((await rowFor(t.db, id, "cart")).status).toBe("missing");
+});
+
+test("network errors leave no row", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  const f = fakeFetch({ [tdb("cover", "US", "ACBAA")]: "throw", [tdb("cart", "US", "ACBAA")]: { status: 503 } });
+  const r = await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 });
+  expect(r.errors).toBe(2);
+  expect(await rowFor(t.db, id, "box")).toBeUndefined();
+  expect(await rowFor(t.db, id, "cart")).toBeUndefined();
+});
+
+test("missing is re-checked after 30 days, not before", async () => {
+  t = await createTestEnv();
+  await seedVersion(t.db, "ACNH", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0 });
+  const early = fakeFetch({});
+  expect((await runImageBatch(t.db, t.bucket, { fetcher: early.fetcher, now: T0 + 29 * DAY })).versions).toBe(0);
+  expect(early.urls).toEqual([]);
+  const late = fakeFetch({});
+  await runImageBatch(t.db, t.bucket, { fetcher: late.fetcher, now: T0 + 31 * DAY });
+  expect(late.urls.length).toBeGreaterThan(0);
+});
+
+test("upgrades a non-US image when a better region appears", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "JPN", cartCode: "LA-H-ACBAA-JPN" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({ [tdb("cover", "JA", "ACBAA")]: JPEG }).fetcher, now: T0 });
+  expect((await rowFor(t.db, id, "box")).region).toBe("JA");
+
+  // Within 30 days nothing is asked for; after it, only better-ranked regions are tried.
+  const later = fakeFetch({ [tdb("cover", "US", "ACBAA")]: JPEG, [tdb("cover", "JA", "ACBAA")]: JPEG });
+  await runImageBatch(t.db, t.bucket, { fetcher: later.fetcher, now: T0 + 31 * DAY });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", region: "US", r2Key: "gametdb/box/US/ACBAA.jpg" });
+  expect(await t.bucket.head("gametdb/box/JA/ACBAA.jpg")).toBeNull();
+  expect(later.urls).not.toContain(tdb("cover", "JA", "ACBAA"));
+
+  const much = fakeFetch({});
+  await runImageBatch(t.db, t.bucket, { fetcher: much.fetcher, now: T0 + 400 * DAY });
+  expect(much.urls.filter((u) => u.includes("/cover/"))).toEqual([]);
+});
+
+test("a non-US image with nothing better is kept and not re-asked for another 30 days", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "JPN", cartCode: "LA-H-ACBAA-JPN" }]);
+  const jaOnly = { [tdb("cover", "JA", "ACBAA")]: JPEG, [tdb("cart", "JA", "ACBAA")]: PNG };
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch(jaOnly).fetcher, now: T0 });
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch(jaOnly).fetcher, now: T0 + 31 * DAY });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ region: "JA", checkedAt: T0 + 31 * DAY });
+  expect(await t.bucket.head("gametdb/box/JA/ACBAA.jpg")).not.toBeNull();
+  expect((await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0 + 32 * DAY })).versions).toBe(0);
+});
+
+test("blocked images are removed and never re-checked", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "JPN", cartCode: "LA-H-ACBAA-JPN" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({ [tdb("cover", "JA", "ACBAA")]: JPEG }).fetcher, now: T0 });
+  expect(await blockImage(t.db, t.bucket, id, "box")).toBe(true);
+  expect(await t.bucket.head("gametdb/box/JA/ACBAA.jpg")).toBeNull();
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "blocked", r2Key: null });
+  const later = fakeFetch({ [tdb("cover", "US", "ACBAA")]: JPEG });
+  await runImageBatch(t.db, t.bucket, { fetcher: later.fetcher, now: T0 + 400 * DAY });
+  expect(later.urls.filter((u) => u.includes("/cover/"))).toEqual([]);
+  expect(await blockImage(t.db, t.bucket, 9999, "box")).toBe(false);
+});
+
+test("an image shared by two versions stays in R2 while one still uses it", async () => {
+  t = await createTestEnv();
+  const a = await seedVersion(t.db, "Game A", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  await seedVersion(t.db, "Game A + Extra", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({ [tdb("cover", "US", "ACBAA")]: JPEG }).fetcher, now: T0 });
+  await blockImage(t.db, t.bucket, a, "box");
+  expect(await t.bucket.head("gametdb/box/US/ACBAA.jpg")).not.toBeNull();
+});
+
+test("processes at most limit versions per run", async () => {
+  t = await createTestEnv();
+  for (const n of ["A", "B", "C"]) await seedVersion(t.db, n, "switch1", [{ region: "USA", cartCode: `LA-H-AAAA${n}-USA` }]);
+  const r = await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0, limit: 2 });
+  expect(r.versions).toBe(2);
+  expect(await t.db.select().from(versionImage)).toHaveLength(4);
+});
+
+test("versions gone from the sheet are skipped", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Gone", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  await t.db.update(game).set({ missingSince: 5 }).where(eq(game.id, id));
+  expect((await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0 })).versions).toBe(0);
+});

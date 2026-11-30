@@ -6,7 +6,7 @@ import { createEmailChannel } from "@/lib/notify/channel";
 import { requireSecret } from "@/lib/secrets";
 import type { ScheduledDeps } from "./scheduled";
 
-/** Production wiring for runScheduled: real D1, Email Service, Google fetch. */
+/** Production wiring for runScheduled: real D1, Email Service, R2 images, Google fetch. */
 export function scheduledDepsFromEnv(): ScheduledDeps {
   return {
     db: getDb(),
@@ -14,5 +14,6 @@ export function scheduledDepsFromEnv(): ScheduledDeps {
     appUrl: appUrl(),
     unsubscribeSecret: requireSecret(env.UNSUBSCRIBE_SECRET, "UNSUBSCRIBE_SECRET"),
     emailEnabled: emailEnabled(),
+    images: { bucket: env.IMAGES },
   };
 }
