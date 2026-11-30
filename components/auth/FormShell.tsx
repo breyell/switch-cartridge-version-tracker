@@ -16,3 +16,7 @@ export function FormError({ message }: { message: string | null }) {
     </p>
   );
 }
+
+export function EmailOffNotice({ children }: { children: React.ReactNode }) {
+  return <p role="note" className="mb-6 rounded-lg border border-line bg-surface px-4 py-3 text-sm">{children}</p>;
+}

@@ -3,8 +3,12 @@ import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 export default defineConfig(({ mode }) => {
   const dev = mode === "development";
   return {
+  accountId: "f352fb536ff5675d7842403ecac14aa2",
   worker: defineWorker({
     name: "cart-revisions",
+    workersDev: true,
+    // Auth and passkeys are bound to APP_URL's hostname, so preview URLs couldn't sign in.
+    previewUrls: false,
     entrypoint: "./worker/index.ts",
     compatibilityDate: "2026-11-30",
     compatibilityFlags: ["nodejs_compat"],
@@ -15,13 +19,16 @@ export default defineConfig(({ mode }) => {
     },
     env: {
       ASSETS: bindings.assets(),
-      // Real ID comes from D1_DATABASE_ID at deploy; the fixed placeholder keys local dev state.
-      DB: bindings.d1({ name: "cart-revisions", id: process.env.D1_DATABASE_ID ?? "00000000-0000-4000-8000-000000000001" }),
+      // Production database; local dev uses a fixed placeholder ID that keys its simulated state.
+      DB: bindings.d1({ name: "cart-revisions", id: dev ? "00000000-0000-4000-8000-000000000001" : "698b48e3-3dfe-4838-9392-4480b9ddfde4" }),
       EMAIL: bindings.sendEmail(),
-      // Placeholders until the owner picks a domain.
-      APP_URL: bindings.text(dev ? "http://localhost:5173" : "https://cartrevisions.example"),
+      APP_URL: bindings.text(dev ? "http://localhost:5173" : "https://cart-revisions.breyell.workers.dev"),
+      // Email stays off in production until a domain is onboarded to Cloudflare Email Sending;
+      // then set EMAIL_FROM to an address on it and EMAIL_ENABLED to "true".
+      EMAIL_ENABLED: bindings.text(dev ? "true" : "false"),
       EMAIL_FROM: bindings.text("Cart Revisions <alerts@cartrevisions.example>"),
-      TURNSTILE_SITE_KEY: bindings.text("1x00000000000000000000AA"),
+      // Dev uses Turnstile's always-pass test key; production uses the real widget.
+      TURNSTILE_SITE_KEY: bindings.text(dev ? "1x00000000000000000000AA" : "0x4AAAAAAGZHAUq-IxO9lfVX"),
       BETTER_AUTH_SECRET: bindings.secret(),
       TURNSTILE_SECRET_KEY: bindings.secret(),
       UNSUBSCRIBE_SECRET: bindings.secret(),

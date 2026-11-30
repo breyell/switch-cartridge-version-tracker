@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getDb } from "@/lib/db/client";
 import { sendEmail } from "@/lib/email/send";
-import { appUrl } from "@/lib/env";
+import { appUrl, emailEnabled } from "@/lib/env";
 import { createEmailChannel } from "@/lib/notify/channel";
 import { requireSecret } from "@/lib/secrets";
 import type { ScheduledDeps } from "./scheduled";
@@ -13,5 +13,6 @@ export function scheduledDepsFromEnv(): ScheduledDeps {
     channel: createEmailChannel(sendEmail),
     appUrl: appUrl(),
     unsubscribeSecret: requireSecret(env.UNSUBSCRIBE_SECRET, "UNSUBSCRIBE_SECRET"),
+    emailEnabled: emailEnabled(),
   };
 }

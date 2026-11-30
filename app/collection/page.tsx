@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getCollection } from "@/lib/collection/collection";
 import { collectionSummary } from "@/lib/collection/status";
 import { getDb } from "@/lib/db/client";
+import { emailEnabled } from "@/lib/env";
 
 export const metadata = { title: "My carts" };
 
@@ -17,7 +18,9 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
     <main className="mx-auto w-full max-w-6xl px-4 py-8">
       {p.welcome && (
         <p role="status" className="mb-6 rounded-lg border border-line bg-surface px-4 py-3">
-          Welcome! Check your inbox for a link to verify your email — alerts start once it’s verified. Then search for a game you own to add it.
+          {emailEnabled()
+            ? "Welcome! Check your inbox for a link to verify your email — alerts start once it’s verified. Then search for a game you own to add it."
+            : "Welcome! Search for a game you own to add it. Email alerts will start once this site can send email."}
         </p>
       )}
       {p.verified && <p role="status" className="mb-6 rounded-lg bg-complete-bg px-4 py-3 text-complete">Email verified. Alerts are on.</p>}

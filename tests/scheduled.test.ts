@@ -44,3 +44,13 @@ test("an aborted sync sends nothing", async () => {
   await runScheduled(deps(t.db, channel, { ...tabs, "0": [...lines.slice(0, 11), ...lines.slice(30)].join("\n") }, 2000));
   expect(calls).toEqual([]);
 });
+
+test("with email disabled the sync still runs but no digests are sent", async () => {
+  const { tabs, channel, calls } = await baselineWithOwner();
+  tabs["0"] = tabs["0"].replace("1-2-Switch,001,1.1.0,No,N/A,EUR", "1-2-Switch,002,1.2.0,No,N/A,EUR");
+  const result = await runScheduled({ ...deps(t.db, channel, tabs, 2000), emailEnabled: false });
+  expect(result.sync.status).toBe("ok");
+  expect(result.sync.eventIds).toHaveLength(1);
+  expect(result.digests).toBeNull();
+  expect(calls).toEqual([]);
+});

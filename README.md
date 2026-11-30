@@ -44,35 +44,42 @@ pnpm test        # Vitest: parsing, diff, sync, matching, digests, auth, queries
 pnpm test:e2e    # Playwright with your installed Chrome; needs network (syncs the live sheet first)
 ```
 
-## Deploying to Cloudflare
+## Production
 
-Requires the Workers Paid plan (password hashing exceeds the free plan's CPU limit).
+Live at **https://cart-revisions.breyell.workers.dev**, on the Workers Paid account (ID `f352fb536ff5675d7842403ecac14aa2`, set in `cloudflare.config.ts`):
 
-1. **Log in:** `npx cf auth login`.
-2. **Create the database:** `npx cf d1 create` (name it `cart-revisions`). Then export its ID for every deploy and migration:
-   ```bash
-   export D1_DATABASE_ID=<the new database id>
-   pnpm db:migrate:remote
-   ```
-3. **Choose the domain** and replace the placeholders in `cloudflare.config.ts`:
-   - `APP_URL`: `https://cartrevisions.example` becomes your site's URL. Passkeys are tied to this hostname.
-   - `EMAIL_FROM`: `alerts@cartrevisions.example` becomes an address on your domain.
-   - `domains`: add your domain to the Worker config to serve it there.
-4. **Set up Email Sending** for that domain (Cloudflare dashboard → Email Service, or `npx wrangler email sending enable <domain>`). Emails fail until the domain is set up.
-5. **Create a Turnstile widget** for the domain. Put its site key in `TURNSTILE_SITE_KEY` in `cloudflare.config.ts`; the secret key goes in the next step.
-6. **Set the secrets.** Use long random values; the app refuses to start auth with short ones.
-   ```bash
-   npx cf workers secrets update BETTER_AUTH_SECRET    # ≥ 32 chars, e.g. `openssl rand -base64 48`
-   npx cf workers secrets update UNSUBSCRIBE_SECRET    # ≥ 32 chars
-   npx cf workers secrets update SYNC_SECRET           # ≥ 32 chars
-   npx cf workers secrets update TURNSTILE_SECRET_KEY  # from the Turnstile widget
-   ```
-7. **Deploy:** `pnpm deploy`.
-8. **Run the first sync** to record a baseline. It sends no emails.
-   ```bash
-   curl -X POST https://<your-domain>/api/admin/sync -H "x-sync-secret: <SYNC_SECRET>"
-   ```
-   After that, the cron runs daily at 06:00 UTC.
+- **D1:** `cart-revisions` (`698b48e3-3dfe-4838-9392-4480b9ddfde4`); migrations go through `pnpm db:migrate:remote`.
+- **Cron:** `0 6 * * *` UTC.
+- **Turnstile:** widget "Cart Revisions" for the workers.dev hostname; its site key is in the config.
+- **Secrets:** `BETTER_AUTH_SECRET`, `UNSUBSCRIBE_SECRET`, `SYNC_SECRET`, `TURNSTILE_SECRET_KEY`. Change one with `npx cf workers secrets update <NAME>`.
+- **Email is off** (`EMAIL_ENABLED = "false"` in production). There's no sending domain yet, so verification, password resets and alerts are paused, and the site says so. Passkeys need a verified email, so they're unavailable until email is on. The daily sync still runs and records changes.
+
+### Deploying changes
+
+```bash
+npx cf auth login                     # once per machine; pick the Workers Paid account
+pnpm db:migrate:remote                # only when migrations/ changed
+pnpm run deploy                       # builds and deploys (use `pnpm run deploy`, not `pnpm deploy`)
+```
+
+Run the daily job by hand (for example after a deploy) with:
+
+```bash
+curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/sync -H "x-sync-secret: <SYNC_SECRET>"
+```
+
+### Turning on email (and moving to your own domain)
+
+1. Pick a domain or subdomain on the account, for example `carts.retrohardwaretracker.com`, and add it to the Worker with `domains: ["carts.retrohardwaretracker.com"]` in `cloudflare.config.ts`.
+2. Set up that domain in Cloudflare Email Sending (dashboard → Email Service, or `npx wrangler email sending enable <domain>`).
+3. In `cloudflare.config.ts`, set:
+   - `APP_URL` to the new `https://…` address. Passkeys are tied to this hostname, so ones added on the old address won't work on the new one.
+   - `EMAIL_FROM` to an address on that domain.
+   - `EMAIL_ENABLED` to `"true"`.
+4. Add the new hostname to the Turnstile widget's domains (dashboard → Turnstile).
+5. Run `pnpm run deploy`.
+
+When email turns on, digests also cover changes from the previous 7 days that are newer than people's carts.
 
 ## Credits
 

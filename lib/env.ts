@@ -14,3 +14,8 @@ export function emailFrom(): string {
 export function turnstileSiteKey(): string {
   return String(env.TURNSTILE_SITE_KEY);
 }
+
+/** Email sending is off until a domain is onboarded to Cloudflare Email Sending. */
+export function emailEnabled(): boolean {
+  return String((env as { EMAIL_ENABLED?: string }).EMAIL_ENABLED) === "true";
+}

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { emailFrom } from "@/lib/env";
+import { emailEnabled, emailFrom } from "@/lib/env";
 
 export interface OutgoingEmail {
   to: string;
@@ -11,10 +11,10 @@ export interface OutgoingEmail {
 
 export type SendEmailFn = (msg: OutgoingEmail) => Promise<void>;
 
-/** Sends through the Cloudflare Email Service binding. Throws on failure. */
+/** Sends through the Cloudflare Email Service binding (logs instead while email is disabled). Throws on send failure. */
 export const sendEmail: SendEmailFn = async (msg) => {
   const binding = (env as { EMAIL?: SendEmail }).EMAIL;
-  if (!binding) {
+  if (!binding || !emailEnabled()) {
     console.log(JSON.stringify({ event: "email.dev-log", to: msg.to, subject: msg.subject, text: msg.text }));
     return;
   }
