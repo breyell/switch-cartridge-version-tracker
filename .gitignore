@@ -9,3 +9,5 @@ next-env.d.ts
 .cloudflare/
 .dev.vars
 .playwright-mcp/
+test-results/
+playwright-report/

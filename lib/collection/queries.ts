@@ -26,14 +26,26 @@ export interface SearchQuery {
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+/** Normalised search words with edge punctuation trimmed ("crossing:" → "crossing"); capped to stay under D1's parameter limit. */
+function searchWords(text: string): string[] {
+  return normalizeName(text)
+    .split(" ")
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
 const currentRowExists = (extra: SQL) =>
   sql`exists (select 1 from ${cartRevision} where ${cartRevision.gameId} = ${game.id} and ${cartRevision.isCurrent} = 1 and ${extra})`;
 
 /** Browse/search games still on the sheet. Text matches the normalised name, so dashes/quotes/case don't matter. */
 export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: GameListItem[]; total: number }> {
   const filters: SQL[] = [isNull(game.missingSince)];
-  const text = q.text ? normalizeName(q.text) : "";
-  if (text) filters.push(sql`${game.nameKey} like ${`%${escapeLike(text)}%`} escape '\\'`);
+  if (q.text?.trim()) {
+    const words = searchWords(q.text);
+    if (!words.length) return { games: [], total: 0 };
+    for (const w of words) filters.push(sql`${game.nameKey} like ${`%${escapeLike(w)}%`} escape '\\'`);
+  }
   if (q.platform) filters.push(eq(game.platform, q.platform));
   if (q.party) filters.push(eq(game.party, q.party));
   if (q.region) filters.push(currentRowExists(sql`${cartRevision.region} = ${q.region}`));

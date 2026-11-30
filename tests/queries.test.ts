@@ -31,6 +31,13 @@ describe("searchGames", () => {
     const { total } = await searchGames(t.db, { text: "forgotten land - nintendo switch 2", page: 1 });
     expect(total).toBe(1);
   });
+  test("words match independently, ignoring punctuation and order", async () => {
+    const names = async (text: string) => (await searchGames(t.db, { text, page: 1 })).games.map((g) => g.displayName);
+    expect(await names("animal crossing new horizons")).toContain("Animal Crossing: New Horizons");
+    expect(await names("horizons animal")).toContain("Animal Crossing: New Horizons");
+    expect(await names("mario kart world")).toEqual(["Mario Kart World"]);
+    expect(await names("advance wars 1+2")).toEqual(["Advance Wars 1+2: Reboot Camp"]);
+  });
   test("LIKE wildcards in the search text are literal", async () => {
     expect((await searchGames(t.db, { text: "%", page: 1 })).total).toBe(0);
     expect((await searchGames(t.db, { text: "_", page: 1 })).total).toBe(0);
