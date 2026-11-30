@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { GameSearch } from "@/components/GameSearch";
-import { CompleteBadge } from "@/components/Badges";
+import { CompleteBadge, KeyCardTag } from "@/components/Badges";
 import { getDb } from "@/lib/db/client";
 import { PAGE_SIZE, searchGames } from "@/lib/collection/queries";
-import { PLATFORM_LABEL } from "@/lib/sheet/format";
 import type { Party, Platform } from "@/lib/sheet/types";
 
 export const metadata = { title: "Browse games" };
 
 type Params = { q?: string; platform?: string; party?: string; region?: string; complete?: string; page?: string };
+
+/** "Nintendo Switch 2 Edition + Mega Dimensions" → "Switch 2 Edition"; duplicates dropped. */
+const shortVersions = (labels: string[]) =>
+  [...new Set(labels.map((l) => l.replace(/^Nintendo /, "").replace(/\s+\+.*$/, "")))].join(" · ");
 
 const REGIONS = ["USA", "EUR", "JPN", "ASIA", "CHT", "KOR", "AUS"];
 
@@ -67,9 +70,10 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
         {games.map((g) => (
           <li key={g.id}>
             <Link href={`/games/${g.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 no-underline hover:bg-surface">
-              <span className="w-full min-w-0 font-semibold sm:w-auto sm:flex-1">{g.displayName}</span>
-              <span className="text-sm text-muted">{PLATFORM_LABEL[g.platform]}</span>
+              <span className="w-full min-w-0 font-semibold sm:w-auto sm:flex-1">{g.title}</span>
+              <span className="text-sm text-muted">{shortVersions(g.versions.map((v) => v.label))}</span>
               <span className="code text-sm text-muted">{g.regions.join(" ")}</span>
+              {g.keyCards !== "none" && <KeyCardTag some={g.keyCards === "some"} />}
               {g.hasComplete && <CompleteBadge />}
             </Link>
           </li>

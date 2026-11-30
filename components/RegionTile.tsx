@@ -33,7 +33,7 @@ export function RegionTile({ gameId, region, rows, platform }: { gameId: number;
               {r.versionOnCart && !["-", "N/A"].includes(r.versionOnCart) && <span className="code text-muted">v{r.versionOnCart} on cart</span>}
             </div>
             <div>{r.isKeyCard ? <KeyCardBadge /> : r.completeOnCart ? <CompleteBadge /> : <DownloadBadge size={r.downloadSize} />}</div>
-            {r.comments && <p className="text-sm">{r.comments}</p>}
+            {r.comments && !(r.isKeyCard && /^game[\s-]key card\.?$/i.test(r.comments)) && <p className="text-sm">{r.comments}</p>}
             <p className="code text-sm text-muted">
               {r.cartCode && r.cartCode !== "???" ? r.cartCode : "Cart code not recorded"}
               {r.lastCheckedRaw && <> — checked {r.lastCheckedRaw}</>}
