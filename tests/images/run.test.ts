@@ -12,6 +12,7 @@ const DAY = 86_400_000;
 const T0 = 1_000_000_000_000;
 const JPEG = { status: 200, type: "image/jpeg", bytes: 1000 };
 const PNG = { status: 200, type: "image/png", bytes: 1000 };
+const MAGIC: Record<string, number[]> = { "image/jpeg": [0xff, 0xd8, 0xff], "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
 type Reply = { status: number; type?: string; bytes?: number } | "throw";
 
 /** A fetch stub: URL → reply; anything else is a 404. Records every URL asked for. */
@@ -23,7 +24,9 @@ function fakeFetch(replies: Record<string, Reply>) {
     const r = replies[url];
     if (r === "throw") throw new TypeError("network down");
     if (!r) return new Response("not found", { status: 404 });
-    return new Response(new Uint8Array(r.bytes ?? 10), { status: r.status, headers: { "content-type": r.type ?? "text/html" } });
+    const body = new Uint8Array(r.bytes ?? 10);
+    body.set(MAGIC[r.type ?? ""] ?? []);
+    return new Response(body, { status: r.status, headers: { "content-type": r.type ?? "text/html" } });
   }) as typeof fetch;
   return { fetcher, urls };
 }

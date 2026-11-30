@@ -22,16 +22,53 @@ export async function fetchImage(
   if (res.status >= 500 || res.status === 429) return discard(res, "error");
   if (res.status !== 200) return discard(res, "absent");
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (!contentType.startsWith("image/")) return discard(res, "absent");
+  // Raster formats only: an SVG served from our own origin could run script.
+  const magic = MAGIC[contentType];
+  if (!magic) return discard(res, "absent");
   if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return discard(res, "absent");
-  let body: ArrayBuffer;
+  const body = await readCapped(res, maxBytes);
+  if (body === "error" || body === "absent") return body;
+  if (body.byteLength === 0 || !magic(new Uint8Array(body, 0, Math.min(body.byteLength, 12)))) return "absent";
+  return { body, contentType };
+}
+
+const starts = (bytes: number[]) => (b: Uint8Array) => bytes.every((x, i) => b[i] === x);
+
+/** Accepted content types, each with a check of the file's leading bytes. */
+const MAGIC: Record<string, (head: Uint8Array) => boolean> = {
+  "image/jpeg": starts([0xff, 0xd8, 0xff]),
+  "image/png": starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  "image/gif": starts([0x47, 0x49, 0x46, 0x38]),
+  "image/webp": (b) => starts([0x52, 0x49, 0x46, 0x46])(b) && starts([0x57, 0x45, 0x42, 0x50])(b.subarray(8)),
+};
+
+/** Read the body, giving up as soon as it passes `maxBytes` instead of buffering all of it. */
+async function readCapped(res: Response, maxBytes: number): Promise<ArrayBuffer | "absent" | "error"> {
+  if (!res.body) return new ArrayBuffer(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    body = await res.arrayBuffer();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return "absent";
+      }
+      chunks.push(value);
+    }
   } catch {
     return "error";
   }
-  if (body.byteLength === 0 || body.byteLength > maxBytes) return "absent";
-  return { body, contentType };
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out.buffer;
 }
 
 async function discard<T>(res: Response, result: T): Promise<T> {

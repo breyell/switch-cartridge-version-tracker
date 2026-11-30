@@ -59,7 +59,7 @@ test("image failure doesn't break the daily job", async () => {
   t = await createTestDb();
   const { channel } = recorder();
   const bucket = { put: async () => { throw new Error("R2 down"); }, delete: async () => {} } as unknown as R2Bucket;
-  const fetcher = (async () => new Response(new Uint8Array(10), { headers: { "content-type": "image/jpeg" } })) as typeof fetch;
+  const fetcher = (async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0, 0]), { headers: { "content-type": "image/jpeg" } })) as typeof fetch;
   const result = await runScheduled({ ...deps(t.db, channel, fixtureTabs(), 1000), images: { bucket, fetcher, limit: 3 } });
   expect(result.sync.status).toBe("ok");
   expect(result.images && "errors" in result.images && result.images.errors).toBeGreaterThan(0);
