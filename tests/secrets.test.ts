@@ -12,3 +12,12 @@ test.each([undefined, "", "short", 123])("requireSecret rejects %j", (value) => 
 test("requireSecret honours a custom minimum length", () => {
   expect(requireSecret("abcdefgh", "S", 8)).toBe("abcdefgh");
 });
+
+import { safeEqual } from "@/lib/secrets";
+
+test("safeEqual compares strings without short-circuiting on length", async () => {
+  expect(await safeEqual("abc", "abc")).toBe(true);
+  expect(await safeEqual("abc", "abd")).toBe(false);
+  expect(await safeEqual("abc", "abcd")).toBe(false);
+  expect(await safeEqual("", "x")).toBe(false);
+});
