@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Miniflare } from "miniflare";
-import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import { drizzle } from "drizzle-orm/d1";
+import type { Db } from "@/lib/db/types";
 import * as schema from "@/lib/db/schema";
 
-export type TestDb = { db: DrizzleD1Database<typeof schema>; dispose(): Promise<void> };
+export type TestDb = { db: Db; dispose(): Promise<void> };
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "../../migrations");
 
