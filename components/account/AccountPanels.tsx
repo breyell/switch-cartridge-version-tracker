@@ -103,7 +103,7 @@ export function PasswordPanel() {
 
 type Passkey = { id: string; name?: string | null; createdAt: Date | string };
 
-export function PasskeysPanel() {
+export function PasskeysPanel({ verified }: { verified: boolean }) {
   const [keys, setKeys] = useState<Passkey[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = async () => setKeys(((await authClient.passkey.listUserPasskeys()).data as Passkey[] | null) ?? []);
@@ -131,8 +131,10 @@ export function PasskeysPanel() {
         {keys?.length === 0 && <li className="text-sm text-muted">No passkeys yet.</li>}
       </ul>
       <FormError message={error} />
+      {!verified && <p className="mt-3 text-sm text-muted">Verify your email first — then you can add a passkey.</p>}
       <button
         className="btn btn-quiet mt-3"
+        disabled={!verified}
         onClick={async () => {
           setError(null);
           const res = await authClient.passkey.addPasskey({ name: navigator.platform || "Passkey" });

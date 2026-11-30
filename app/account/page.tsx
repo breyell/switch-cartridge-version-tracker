@@ -17,7 +17,7 @@ export default async function AccountPage() {
       {!me.emailVerified && <div className="mt-6"><VerifyBanner email={me.email} /></div>}
       <div className="mt-6">
         <EmailAlertsPanel enabled={enabled} verified={me.emailVerified} />
-        <PasskeysPanel />
+        <PasskeysPanel verified={me.emailVerified} />
         <PasswordPanel />
         <SignOutPanel />
         <DeletePanel />
