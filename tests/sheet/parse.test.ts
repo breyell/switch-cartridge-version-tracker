@@ -12,10 +12,12 @@ describe("parseCurrentTab", () => {
   test("a key card with a revision number is still a key card, never complete on cart", () => {
     const csv = "Game Name,Revision #,Version on Cart,Download Available?,Download Size,Regions,Front Cart Code ,Additional Comments ,Last Checked\n" +
       "Pokemon Pokopia,00, N/A,Key,6.2 GB,JPN,LP-AAB5A-JPN-0,Download updates to version 1.0.2,\n" +
-      "1-2-Switch,001,1.1.0,No,N/A,EUR,LA-H-AACCA-EUR,Complete on cart,30/05/2024\n";
+      "1-2-Switch,001,1.1.0,No,N/A,EUR,LA-H-AACCA-EUR,Complete on cart,30/05/2024\n" +
+      "Narita Boy,,1.0.4,No,N/A,EUR,LA-H-AXXXA-EUR,Complete on cart,\n";
     const { rows } = parseCurrentTab(csv, { gid: "561582322", platform: "switch2", party: "first" });
     expect(rows[0]).toMatchObject({ isKeyCard: true, completeOnCart: false, revisionNumber: 0 });
     expect(rows[1]).toMatchObject({ isKeyCard: false, completeOnCart: true });
+    expect(rows[2]).toMatchObject({ isKeyCard: false, completeOnCart: true, revisionNumber: null });
   });
 
   test("finds the region column whether headed Region or 'Regions '", () => {

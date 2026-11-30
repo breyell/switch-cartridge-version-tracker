@@ -13,12 +13,17 @@ test("revisionOptions: region's current revisions first (newest first), then oth
 
 test("revisionOptions offers key card only when the region has one", () => {
   const withKey = revisionOptions({ platform: "switch2", regions: [{ region: "JPN", rows: [rev(null)] }], past: [] }, "JPN");
-  expect(withKey.map((o) => o.value)).toEqual(["unknown", "key_card"]);
+  expect(withKey.map((o) => o.value)).toEqual(["key_card", "unknown"]);
 });
 
 test("a key card with a revision number is offered only as a key card", () => {
   const opts = revisionOptions({ platform: "switch2", regions: [{ region: "JPN", rows: [rev(0, "", true, "JPN", true)] }], past: [] }, "JPN");
-  expect(opts.map((o) => o.value)).toEqual(["unknown", "key_card"]);
+  expect(opts.map((o) => o.value)).toEqual(["key_card", "unknown"]);
+});
+
+test("a region with both a real cart and a key card lists the real revision first", () => {
+  const opts = revisionOptions({ platform: "switch2", regions: [{ region: "EUR", rows: [rev(1), rev(null)] }], past: [] }, "EUR");
+  expect(opts.map((o) => o.value)).toEqual(["known:1:", "unknown", "key_card"]);
 });
 
 test("a region with only real carts offers no key-card choice", () => {

@@ -3,6 +3,7 @@ import type { ChangeListItem } from "@/lib/collection/queries";
 import { formatDate } from "@/lib/format";
 import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import { CompleteBadge } from "./Badges";
+import { versionHref } from "@/lib/collection/links";
 
 export function ChangeList({ changes, empty }: { changes: ChangeListItem[]; empty: string }) {
   if (!changes.length) return <p className="text-muted">{empty}</p>;
@@ -11,7 +12,7 @@ export function ChangeList({ changes, empty }: { changes: ChangeListItem[]; empt
       {changes.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
           <time className="w-28 shrink-0 text-sm text-muted" dateTime={new Date(c.createdAt).toISOString()}>{formatDate(c.createdAt)}</time>
-          <Link href={`/games/${c.gameId}`} className="w-full min-w-0 font-semibold sm:w-auto sm:flex-1 underline-offset-2 hover:underline">{c.gameName}</Link>
+          <Link href={versionHref(c.gameId)} className="w-full min-w-0 font-semibold sm:w-auto sm:flex-1 underline-offset-2 hover:underline">{c.gameName}</Link>
           <span className="text-sm">
             {c.kind === "new_revision" ? "New revision" : "New region"} in {c.region}
             {c.revisionNumber !== null && <>: <span className="code font-semibold">Rev {formatRevision(c.revisionNumber, c.platform)}</span></>}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StatusBadge } from "@/components/Badges";
 import { OwnCartForm } from "@/components/OwnCartForm";
 import { RegionTile } from "@/components/RegionTile";
@@ -23,6 +24,8 @@ export function VersionSection({ version: g, title, signedIn, owned, watching }:
   const regionCodes = g.regions.map((r) => r.region).filter((r) => r !== "Unknown");
   const drm = g.notes.some((n) => n.kind === "drm");
   const compat = g.notes.find((n) => n.kind === "sw2_compat");
+  // A version that left the sheet has no regions to add or watch; its carts are re-linked from My carts.
+  const listed = g.missingSince === null;
 
   return (
     <section id={headingId} aria-labelledby={`${headingId}-h`} className="mt-10 scroll-mt-6 border-t-2 border-ink pt-6 first-of-type:mt-6">
@@ -38,7 +41,7 @@ export function VersionSection({ version: g, title, signedIn, owned, watching }:
         </p>
       )}
 
-      {signedIn && (
+      {signedIn && (listed || owned.length > 0) && (
         <div className="mt-5 grid gap-8 rounded-xl border border-line bg-surface p-5 lg:grid-cols-2">
           <div>
             <h3 className="text-lg font-bold">I own this</h3>
@@ -54,15 +57,21 @@ export function VersionSection({ version: g, title, signedIn, owned, watching }:
                 ))}
               </ul>
             )}
-            <div className="mt-3">
-              <OwnCartForm gameId={g.id} regions={regionCodes.map((region) => ({ region, options: revisionOptions(g, region) }))} />
+            {listed ? (
+              <div className="mt-3">
+                <OwnCartForm gameId={g.id} regions={regionCodes.map((region) => ({ region, options: revisionOptions(g, region) }))} />
+              </div>
+            ) : (
+              <p className="mt-3 text-sm">Re-link these carts to the game’s new name from <Link href="/collection" className="underline">My carts</Link>.</p>
+            )}
+          </div>
+          {listed && (
+            <div>
+              <h3 className="text-lg font-bold">Watch for new revisions</h3>
+              <p className="text-sm text-muted">Don’t own it yet? Get an email when a new revision appears.</p>
+              <div className="mt-3"><WatchControls gameId={g.id} regions={regionCodes} watches={watching} /></div>
             </div>
-          </div>
-          <div>
-            <h3 className="text-lg font-bold">Watch for new revisions</h3>
-            <p className="text-sm text-muted">Don’t own it yet? Get an email when a new revision appears.</p>
-            <div className="mt-3"><WatchControls gameId={g.id} regions={regionCodes} watches={watching} /></div>
-          </div>
+          )}
         </div>
       )}
 

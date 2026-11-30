@@ -2,6 +2,7 @@ import { SITE_NAME } from "@/lib/auth/auth";
 import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 import type { DigestItem } from "./match";
+import { versionHref } from "@/lib/collection/links";
 
 export type DigestEntry = DigestItem & { gameName: string; platform: Platform };
 
@@ -27,7 +28,7 @@ export function renderDigest(input: { items: DigestEntry[]; appUrl: string; unsu
     return {
       i,
       rev,
-      url: `${input.appUrl}/games/${i.gameId}`,
+      url: `${input.appUrl}${versionHref(i.gameId)}`,
       label: `${i.gameName} (${PLATFORM_LABEL[i.platform]}, ${i.region})`,
     };
   });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { countDistinct, eq, isNull } from "drizzle-orm";
-import { game } from "@/lib/db/schema";
+import { cartRevision, game } from "@/lib/db/schema";
 import { getGame, getGroup, groupTitle, versionChoices, lastSync, recentChanges, recentChangesForUser, searchGames } from "@/lib/collection/queries";
 import { seedOwned, seedUser, seedWatch } from "./helpers/seed";
 import { runSync } from "@/lib/sync/run";
@@ -103,11 +103,44 @@ describe("game groups", () => {
       await t.db.update(game).set({ missingSince: null }).where(eq(game.id, s2));
     }
   });
+  test("same-console versions get labels told apart by region; the picker uses sheet names", async () => {
+    const [extra] = await t.db.insert(game).values({
+      platform: "switch1", party: "first", nameKey: "animal crossing - new horizons", displayName: "Animal Crossing - New Horizons",
+      familyKey: "animal crossing new horizons", firstSeenAt: 0, lastSeenAt: 0,
+    }).returning();
+    await t.db.insert(cartRevision).values({ gameId: extra.id, region: "KOR", revisionNumber: 1, sourceGid: "0", isCurrent: true });
+    try {
+      const g = await getGroup(t.db, extra.id);
+      expect(g?.versions.map((v) => v.label)).toEqual([
+        "Nintendo Switch (EUR · JPN · USA)", "Nintendo Switch (KOR)", "Nintendo Switch 2 Edition",
+      ]);
+      const { games } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
+      expect(versionChoices(games).map((c) => c.name)).toEqual([
+        "Animal Crossing: New Horizons (Nintendo Switch)",
+        "Animal Crossing - New Horizons (Nintendo Switch)",
+        "Animal Crossing: New Horizons - Nintendo Switch 2 Edition (Nintendo Switch 2 Edition)",
+      ]);
+    } finally {
+      await t.db.delete(cartRevision).where(eq(cartRevision.gameId, extra.id));
+      await t.db.delete(game).where(eq(game.id, extra.id));
+    }
+  });
+  test("versions that left the sheet come after current ones on the page", async () => {
+    const s1 = await idOf("animal crossing: new horizons");
+    await t.db.update(game).set({ missingSince: 5000 }).where(eq(game.id, s1));
+    try {
+      const g = await getGroup(t.db, s1);
+      expect(g?.versions.map((v) => v.platform)).toEqual(["switch2", "switch1"]);
+      expect(g?.title).toBe("Animal Crossing: New Horizons - Nintendo Switch 2 Edition");
+    } finally {
+      await t.db.update(game).set({ missingSince: null }).where(eq(game.id, s1));
+    }
+  });
   test("versionChoices lists each version of each group for the re-link picker", async () => {
     const { games } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
     expect(versionChoices(games)).toEqual([
       { id: await idOf("animal crossing: new horizons"), name: "Animal Crossing: New Horizons (Nintendo Switch)" },
-      { id: await idOf("animal crossing: new horizons - nintendo switch 2 edition"), name: "Animal Crossing: New Horizons (Nintendo Switch 2 Edition)" },
+      { id: await idOf("animal crossing: new horizons - nintendo switch 2 edition"), name: "Animal Crossing: New Horizons - Nintendo Switch 2 Edition (Nintendo Switch 2 Edition)" },
     ]);
   });
   test("groupTitle picks the shortest name", () => {

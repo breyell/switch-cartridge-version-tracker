@@ -49,7 +49,7 @@ export function parseCurrentTab(
     }
     const rev = parseRevision(cell(col.revision));
     const comments = cell(col.comments);
-    const isKeyCard = isKeyCardRow(cell(col.revision), cell(col.download), comments);
+    const isKeyCard = isKeyCardRow(cell(col.download), comments);
     rows.push({
       platform: tab.platform,
       party: tab.party,

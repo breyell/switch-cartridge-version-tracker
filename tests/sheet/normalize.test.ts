@@ -68,14 +68,15 @@ describe("isCompleteOnCart", () => {
 });
 
 describe("isKeyCardRow", () => {
-  test("Key in the download column, a key-card comment, or no revision", () => {
-    expect(isKeyCardRow("00", "Key", "Download updates to version 1.0.2")).toBe(true); // Pokopia
-    expect(isKeyCardRow("-", "Key", "Game key card")).toBe(true);
-    expect(isKeyCardRow("", "", "Game key card")).toBe(true);
-    expect(isKeyCardRow("-", "-", "")).toBe(true);
+  test("Key in the download column or a key-card comment", () => {
+    expect(isKeyCardRow("Key", "Download updates to version 1.0.2")).toBe(true); // Pokopia, Rev 00
+    expect(isKeyCardRow("Key", "Game key card")).toBe(true);
+    expect(isKeyCardRow("", "Game key card")).toBe(true);
   });
-  test("real carts are not key cards, even with 'key' in other text", () => {
-    expect(isKeyCardRow("001", "No", "Complete on cart")).toBe(false);
-    expect(isKeyCardRow("000", "Yes", "Download updates to version 3.0.10")).toBe(false); // KeyWe
+  test("real carts are not key cards, even with a blank revision or 'key' in other text", () => {
+    expect(isKeyCardRow("No", "Complete on cart")).toBe(false); // Narita Boy (blank revision)
+    expect(isKeyCardRow("Yes", "Download updates to version 1.0.13")).toBe(false); // Bluey (blank revision)
+    expect(isKeyCardRow("", "")).toBe(false); // empty placeholder row
+    expect(isKeyCardRow("Yes", "Download updates to version 3.0.10")).toBe(false); // KeyWe
   });
 });

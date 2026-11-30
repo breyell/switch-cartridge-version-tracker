@@ -13,7 +13,7 @@ export interface GameListItem {
   id: number;
   familyKey: string;
   title: string;
-  versions: { id: number; label: string; platform: Platform; party: Party }[];
+  versions: { id: number; label: string; displayName: string; platform: Platform; party: Party }[];
   regions: string[];
   hasComplete: boolean;
   keyCards: "none" | "some" | "all";
@@ -112,7 +112,7 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
         id: versions[0].id,
         familyKey,
         title: groupTitle(versions.map((v) => v.displayName)),
-        versions: versions.map(({ id, label, platform, party }) => ({ id, label, platform, party })),
+        versions: versions.map(({ id, label, displayName, platform, party }) => ({ id, label, displayName, platform, party })),
         regions: (f?.regions ?? "").split(",").filter(Boolean).sort(),
         hasComplete: Boolean(f?.hasComplete),
         keyCards: !f?.anyKey ? "none" : f.allKey ? "all" : "some",
@@ -123,7 +123,7 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
 
 /** Flattens Browse groups into one pickable entry per version (the re-link picker needs a specific version). */
 export function versionChoices(games: GameListItem[]): { id: number; name: string }[] {
-  return games.flatMap((g) => g.versions.map((v) => ({ id: v.id, name: `${g.title} (${v.label})` })));
+  return games.flatMap((g) => g.versions.map((v) => ({ id: v.id, name: `${v.displayName} (${v.label})` })));
 }
 
 export type RevisionRow = typeof cartRevision.$inferSelect;
@@ -181,7 +181,15 @@ export async function getGroup(db: Db, id: number): Promise<GameGroup | null> {
     ? (await db.select({ id: game.id }).from(game).where(eq(game.familyKey, g.familyKey))).map((m) => m.id)
     : [id];
   const details = (await Promise.all(ids.map((m) => getGame(db, m)))).filter((d): d is GameDetail => d !== null);
-  const versions = details.map((d) => ({ ...d, label: versionLabel(d.platform, d.displayName) })).sort(byVersion);
+  const labelled = details.map((d) => ({ ...d, label: versionLabel(d.platform, d.displayName) }));
+  // The sheet sometimes spells one game two ways on the same console; tell those sections apart by region.
+  const uses = new Map<string, number>();
+  for (const v of labelled) uses.set(v.label, (uses.get(v.label) ?? 0) + 1);
+  for (const v of labelled) {
+    if ((uses.get(v.label) ?? 0) > 1 && v.regions.length) v.label = `${v.label} (${v.regions.map((r) => r.region).join(" · ")})`;
+  }
+  // Versions that left the sheet (usually renamed) go after the current ones.
+  const versions = labelled.sort((a, b) => Number(a.missingSince !== null) - Number(b.missingSince !== null) || byVersion(a, b));
   const present = versions.filter((v) => v.missingSince === null);
   return { title: groupTitle((present.length ? present : versions).map((v) => v.displayName)), versions };
 }

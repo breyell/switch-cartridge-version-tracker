@@ -9,6 +9,7 @@ import type { OwnedCartView } from "@/lib/collection/collection";
 import { type RevisionOption, currentRevisionChoice } from "@/lib/collection/options";
 import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import { StatusBadge } from "./Badges";
+import { versionHref } from "@/lib/collection/links";
 
 export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
   const router = useRouter();
@@ -35,7 +36,7 @@ export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
   return (
     <li className="cart flex flex-col gap-3 border border-line p-5">
       <div>
-        <Link href={`/games/${cart.gameId}`} className="font-bold underline-offset-2 hover:underline">{cart.gameName}</Link>
+        <Link href={versionHref(cart.gameId)} className="font-bold underline-offset-2 hover:underline">{cart.gameName}</Link>
         <p className="text-sm text-muted">{PLATFORM_LABEL[cart.platform]}, {cart.region}</p>
       </div>
       <p className="code text-3xl font-extrabold">{rev}</p>

@@ -29,7 +29,7 @@ describe("renderDigest", () => {
       expect(body).toContain("Complete on cart");
       expect(body).toContain(opts.unsubscribeUrl);
       expect(body).toContain("https://cr.example/collection");
-      expect(body).toContain("https://cr.example/games/7");
+      expect(body).toContain("https://cr.example/games/7#version-7");
     }
   });
 
