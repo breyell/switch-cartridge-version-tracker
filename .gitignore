@@ -1,2 +1,10 @@
 .superpowers/
 node_modules/
+node_modules
+.env*
+.next
+next-env.d.ts
+/dist/
+.vinext/
+.cloudflare/
+.dev.vars

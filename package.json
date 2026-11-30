@@ -1,0 +1,44 @@
+{
+  "name": "cart-revisions",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "dependencies": {
+    "@vinext/cloudflare": "^1.5.0",
+    "drizzle-orm": "^0.45.4",
+    "papaparse": "^5.7.1",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-server-dom-webpack": "^19.3.1",
+    "vinext": "^1.4.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.6",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@tailwindcss/postcss": "latest",
+    "@types/node": "latest",
+    "@types/papaparse": "^5.5.2",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-rsc": "^0.5.39",
+    "cf": "1.0.0-rc.6",
+    "drizzle-kit": "^0.31.11",
+    "miniflare": "^4.20260730.0",
+    "tailwindcss": "latest",
+    "typescript": "latest",
+    "vite": "8.3.0",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "vite preview",
+    "deploy": "vinext-cloudflare deploy",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "cf d1 migrations apply cart-revisions --local --dir migrations",
+    "db:migrate:remote": "cf d1 migrations apply $D1_DATABASE_ID --dir migrations"
+  }
+}
