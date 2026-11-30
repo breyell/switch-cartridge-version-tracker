@@ -41,3 +41,9 @@ test("404 is absent; 5xx, 429 and throws are errors", async () => {
   expect(await fetchImage(reply("", "text/html", 429), "u")).toBe("error");
   expect(await fetchImage((async () => { throw new TypeError("down"); }) as unknown as typeof fetch, "u")).toBe("error");
 });
+
+test("content types named like Object properties are rejected", async () => {
+  for (const type of ["constructor", "__proto__", "tostring", "hasownproperty"]) {
+    expect(await fetchImage(reply(new Uint8Array(JPEG_BYTES), type), "u"), type).toBe("absent");
+  }
+});
