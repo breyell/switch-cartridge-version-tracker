@@ -2,6 +2,7 @@
 export function normalizeName(raw: string): string {
   return raw
     .normalize("NFC")
+    .replace(/\p{Cc}/gu, " ")
     .replace(/[™®©]/g, "")
     .replace(/[‐-―−]/g, "-")
     .replace(/[‘’‚′]/g, "'")

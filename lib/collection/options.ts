@@ -43,3 +43,10 @@ export function parseRevisionChoice(value: string): RevisionChoice | null {
   if (!m) return null;
   return { kind: "known", number: Number(m[1]), extra: m[2] };
 }
+
+/** The option value matching what the user owns now, so editing a note never changes the revision. */
+export function currentRevisionChoice(cart: { isKeyCard: boolean; revisionNumber: number | null; revisionExtra: string }): string {
+  if (cart.isKeyCard) return "key_card";
+  if (cart.revisionNumber === null) return "unknown";
+  return `known:${cart.revisionNumber}:${cart.revisionExtra}`;
+}

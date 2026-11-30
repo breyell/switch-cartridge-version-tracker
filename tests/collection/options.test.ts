@@ -31,3 +31,11 @@ test("parseRevisionChoice round-trips and rejects junk", () => {
     expect(parseRevisionChoice(bad)).toBeNull();
   }
 });
+
+import { currentRevisionChoice } from "@/lib/collection/options";
+
+test("currentRevisionChoice preselects what the user already owns", () => {
+  expect(currentRevisionChoice({ isKeyCard: true, revisionNumber: null, revisionExtra: "" })).toBe("key_card");
+  expect(currentRevisionChoice({ isKeyCard: false, revisionNumber: null, revisionExtra: "" })).toBe("unknown");
+  expect(currentRevisionChoice({ isKeyCard: false, revisionNumber: 5, revisionExtra: "59G" })).toBe("known:5:59G");
+});

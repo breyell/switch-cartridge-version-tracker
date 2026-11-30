@@ -6,7 +6,7 @@ import {
   findGamesAction, relinkOwnedCartAction, removeOwnedCartAction, revisionOptionsAction, updateOwnedCartAction,
 } from "@/lib/collection/actions";
 import type { OwnedCartView } from "@/lib/collection/collection";
-import type { RevisionOption } from "@/lib/collection/options";
+import { type RevisionOption, currentRevisionChoice } from "@/lib/collection/options";
 import type { GameListItem } from "@/lib/collection/queries";
 import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import { StatusBadge } from "./Badges";
@@ -27,6 +27,8 @@ export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
       router.refresh();
     });
 
+  const owned = currentRevisionChoice(cart);
+  const editOptions = options && !options.some((o) => o.value === owned) ? [{ value: owned, label: "Current choice" }, ...options] : options;
   const rev =
     cart.isKeyCard ? "Key card" : cart.revisionNumber === null ? "Rev ?" : `Rev ${formatRevision(cart.revisionNumber, cart.platform)}${cart.revisionExtra ? ` ${cart.revisionExtra}` : ""}`;
   const latest = cart.latestRevision !== null && !cart.isKeyCard ? `Latest in ${cart.region}: Rev ${formatRevision(cart.latestRevision, cart.platform)}` : null;
@@ -50,13 +52,14 @@ export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            act(() => updateOwnedCartAction({ id: cart.id, revision: String(f.get("revision")), note: String(f.get("note") ?? "") }));
+            const chosen = String(f.get("revision"));
+            act(() => updateOwnedCartAction({ id: cart.id, revision: chosen === owned ? undefined : chosen, note: String(f.get("note") ?? "") }));
           }}
         >
           <label className="field">
             <span>Revision</span>
-            <select className="input" name="revision" disabled={!options}>
-              {(options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            <select className="input" name="revision" disabled={!editOptions} defaultValue={owned} key={editOptions ? "loaded" : "loading"}>
+              {(editOptions ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </label>
           <label className="field">

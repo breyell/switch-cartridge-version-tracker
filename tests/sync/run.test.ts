@@ -79,6 +79,17 @@ describe("runSync", () => {
     expect((await t.db.select({ n: count() }).from(cartRevision).where(and(eq(cartRevision.sourceGid, "0"))))[0].n).toBeGreaterThan(20);
   });
 
+  test("a game name containing | still alerts as new_revision", async () => {
+    t = await createTestDb();
+    const tabs = fixtureTabs();
+    tabs["0"] += "\nFoo | Bar,001,1.0.0,No,N/A,EUR,LA-H-FOO-EUR,Complete on cart,";
+    await runSync(t.db, { fetcher: sheetFetcher(tabs), now: 1000 });
+    tabs["0"] = tabs["0"].replace("Foo | Bar,001", "Foo | Bar,002");
+    await runSync(t.db, { fetcher: sheetFetcher(tabs), now: 2000 });
+    const events = await t.db.select().from(changeEvent);
+    expect(events.map((e) => [e.kind, e.revisionNumber])).toEqual([["new_revision", 2]]);
+  });
+
   test("handles a real-sized sheet (D1 bound-parameter limits)", async () => {
     t = await createTestDb();
     const tabs = fixtureTabs();

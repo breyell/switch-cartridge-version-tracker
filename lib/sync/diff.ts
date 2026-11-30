@@ -1,7 +1,10 @@
 import type { ChangeEventDraft, CurrentRow, Platform } from "@/lib/sheet/types";
 
+/** ASCII unit separator: can't occur in a name key (normalizeName strips control characters). */
+export const KEY_SEP = "\u001f";
+
 export function regionKey(platform: Platform, nameKey: string, region: string): string {
-  return `${platform}|${nameKey}|${region}`;
+  return [platform, nameKey, region].join(KEY_SEP);
 }
 
 /** null sorts below every revision number (a key-card-only region). */

@@ -10,8 +10,12 @@ import { signUnsubscribeToken } from "./unsubscribe";
 const RETRY_WINDOW_MS = 7 * 86_400_000;
 /** D1 allows 100 bound parameters per statement. */
 const IN_CHUNK = 90;
-/** 4 columns per notification_sent row → 20 rows stays under the 100-parameter cap. */
-const SENT_ROWS_PER_INSERT = 20;
+/**
+ * Each recipient costs one D1 query (its sent-record insert). Capping recipients
+ * keeps a run well inside the ~1000-queries-per-invocation limit; the rest are
+ * picked up next run (events stay eligible for 7 days).
+ */
+const DEFAULT_MAX_RECIPIENTS = 500;
 
 /**
  * Sends each affected, verified, opted-in user one digest. Per-user failures
@@ -21,7 +25,7 @@ const SENT_ROWS_PER_INSERT = 20;
 export async function sendDigests(
   db: Db,
   channel: NotificationChannel,
-  opts: { appUrl: string; unsubscribeSecret: string; now: number },
+  opts: { appUrl: string; unsubscribeSecret: string; now: number; maxRecipients?: number },
 ): Promise<{ sent: number; failed: number }> {
   const cutoff = opts.now - RETRY_WINDOW_MS;
   const recent = and(gte(changeEvent.createdAt, cutoff), eq(changeEvent.kind, "new_revision"));
@@ -67,8 +71,11 @@ export async function sendDigests(
 
   let ok = 0;
   let failed = 0;
-  for (const r of recipients) {
-    if (!r.verified || r.enabled === false) continue;
+  const eligible = recipients
+    .filter((r) => r.verified && r.enabled !== false)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .slice(0, opts.maxRecipients ?? DEFAULT_MAX_RECIPIENTS);
+  for (const r of eligible) {
     const items: DigestEntry[] = byUser.get(r.id)!.map((it) => {
       const g = games.get(it.gameId)!;
       return { ...it, gameName: g.name, platform: g.platform };
@@ -82,11 +89,19 @@ export async function sendDigests(
       console.error(JSON.stringify({ event: "digest.send_failed", userId: r.id, error: String(e) }));
       continue;
     }
-    const rows = items.map((it) => ({ userId: r.id, changeEventId: it.eventId, channel: channel.name, sentAt: opts.now }));
-    for (let i = 0; i < rows.length; i += SENT_ROWS_PER_INSERT) {
-      await db.insert(notificationSent).values(rows.slice(i, i + SENT_ROWS_PER_INSERT));
-    }
     ok++;
+    // The email is out; failing to record it must not stop the run for everyone else.
+    try {
+      await db.$client
+        .prepare(
+          `INSERT OR IGNORE INTO notification_sent (user_id, change_event_id, channel, sent_at)
+           SELECT ?1, value, ?2, ?3 FROM json_each(?4)`,
+        )
+        .bind(r.id, channel.name, opts.now, JSON.stringify(items.map((it) => it.eventId)))
+        .run();
+    } catch (e) {
+      console.error(JSON.stringify({ event: "digest.record_failed", userId: r.id, error: String(e) }));
+    }
   }
   return { sent: ok, failed };
 }

@@ -95,3 +95,35 @@ test("sendDigests continues after a channel failure and retries next run", async
   expect(await sendDigests(t.db, channel, opts)).toEqual({ sent: 1, failed: 0 });
   expect(calls.map((c) => c.to)).toEqual(["b@example.com", "a@example.com"]);
 });
+
+test("a failed sent-record insert for one user doesn't stop the run", async () => {
+  t = await createTestDb();
+  const g = await seedGame(t.db);
+  await seedEvent(t.db, g.id);
+  for (const u of ["a", "b"]) {
+    await seedUser(t.db, u);
+    await seedOwned(t.db, u, g.id);
+  }
+  await t.db.$client
+    .prepare("CREATE TRIGGER fail_a BEFORE INSERT ON notification_sent WHEN NEW.user_id = 'a' BEGIN SELECT RAISE(ABORT, 'boom'); END")
+    .run();
+  const { channel, calls } = fakeChannel();
+  const result = await sendDigests(t.db, channel, opts);
+  expect(calls.map((c) => c.to).sort()).toEqual(["a@example.com", "b@example.com"]);
+  expect(result).toEqual({ sent: 2, failed: 0 });
+  expect((await t.db.select().from(notificationSent)).map((r) => r.userId)).toEqual(["b"]);
+});
+
+test("recipients beyond the per-run cap are left for the next run", async () => {
+  t = await createTestDb();
+  const g = await seedGame(t.db);
+  await seedEvent(t.db, g.id);
+  for (const u of ["a", "b", "c"]) {
+    await seedUser(t.db, u);
+    await seedOwned(t.db, u, g.id);
+  }
+  const { channel, calls } = fakeChannel();
+  expect(await sendDigests(t.db, channel, { ...opts, maxRecipients: 2 })).toEqual({ sent: 2, failed: 0 });
+  expect(await sendDigests(t.db, channel, { ...opts, maxRecipients: 2 })).toEqual({ sent: 1, failed: 0 });
+  expect(calls.map((c) => c.to).sort()).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+});

@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import * as schema from "@/lib/db/schema";
 import type { ChangeEventDraft, Snapshot } from "@/lib/sheet/types";
-import { regionKey } from "./diff";
+import { KEY_SEP, regionKey } from "./diff";
 
 import type { Db } from "@/lib/db/types";
 
@@ -105,7 +105,7 @@ export async function writeSnapshot(
   }
 
   const hw = [...highWater].map(([key, max]) => {
-    const [platform, nameKey, region] = key.split("|");
+    const [platform, nameKey, region] = key.split(KEY_SEP);
     return { platform, nameKey, region, max };
   });
   for (const part of chunks(hw)) {
