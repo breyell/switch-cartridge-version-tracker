@@ -17,6 +17,8 @@ export interface AuthConfig {
   sendEmail: SendEmailFn;
   /** Enables Turnstile on sign-up, sign-in and password reset. Always set in the Worker. */
   turnstileSecret?: string;
+  /** False while the site can't send email: no reset/verification tokens are issued at all. */
+  emailEnabled?: boolean;
 }
 
 /**
@@ -32,7 +34,13 @@ const PASSKEY_REGISTRATION = ["/passkey/generate-register-options", "/passkey/ve
  *   passkey that would survive the real owner's password reset;
  * - resending verification needs a session and only goes to that session's email.
  */
-const securityHooks = createAuthMiddleware(async (ctx) => {
+/** Endpoints whose only purpose is to email a one-time link. */
+const EMAIL_TOKEN_ENDPOINTS = ["/request-password-reset", "/send-verification-email"];
+
+const securityHooks = (emailEnabled: boolean) => createAuthMiddleware(async (ctx) => {
+  if (!emailEnabled && EMAIL_TOKEN_ENDPOINTS.includes(ctx.path)) {
+    throw new APIError("FORBIDDEN", { message: "This site can’t send email yet." });
+  }
   if (PASSKEY_REGISTRATION.includes(ctx.path)) {
     const session = await getSessionFromCtx(ctx);
     if (!session) throw new APIError("UNAUTHORIZED");
@@ -64,7 +72,7 @@ export function createAuth(db: Db, config: AuthConfig) {
       sendResetPassword: async ({ user, url }) => config.sendEmail(resetPasswordEmail(user.email, url, SITE_NAME)),
     },
     emailVerification: {
-      sendOnSignUp: true,
+      sendOnSignUp: config.emailEnabled !== false,
       autoSignInAfterVerification: true,
       // Sessions opened before the address was proven may belong to whoever typed it in: end them.
       afterEmailVerification: async (user) => {
@@ -72,7 +80,7 @@ export function createAuth(db: Db, config: AuthConfig) {
       },
       sendVerificationEmail: async ({ user, url }) => config.sendEmail(verificationEmail(user.email, url, SITE_NAME)),
     },
-    hooks: { before: securityHooks },
+    hooks: { before: securityHooks(config.emailEnabled !== false) },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     rateLimit: {
       enabled: true,

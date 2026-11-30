@@ -95,3 +95,15 @@ test("resetting the password removes every passkey", async () => {
   await call(auth, "/reset-password", { body: { newPassword: "brand-new-horse-2", token } });
   expect(await t.db.select().from(passkey).where(eq(passkey.userId, u.id))).toHaveLength(0);
 });
+
+test("with email off, no reset or verification tokens are issued", async () => {
+  t = await createTestDb();
+  const auth = createAuth(t.db, { appUrl: APP, secret: "x".repeat(40), sendEmail: async (m) => void outbox.push(m), emailEnabled: false });
+  const cookie = await signUp(auth, "off@example.com");
+  expect(outbox).toHaveLength(0);
+  expect((await call(auth, "/request-password-reset", { body: { email: "off@example.com", redirectTo: "/reset-password" } })).status).toBe(403);
+  expect((await call(auth, "/send-verification-email", { body: { email: "off@example.com" }, cookie })).status).toBe(403);
+  expect(outbox).toHaveLength(0);
+  const { verification } = await import("@/lib/db/schema");
+  expect(await t.db.select().from(verification)).toHaveLength(0);
+});
