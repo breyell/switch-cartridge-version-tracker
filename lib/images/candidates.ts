@@ -36,7 +36,8 @@ export function orderedCodes(rows: { region: string | null; cartCode: string }[]
 
 /** Every GameTDB URL to try for these codes, best first. Region outweighs code, so US art of any code beats JA art. */
 export function gametdbCandidates(kind: ImageKind, codes: string[]): ImageCandidate[] {
-  const folder = kind === "box" ? "cover" : "cart";
+  // coverM (about 350×570) stays sharp at the page's 160px on 2× screens; `cover` is only 160 wide.
+  const folder = kind === "box" ? "coverM" : "cart";
   const ext = kind === "box" ? "jpg" : "png";
   const out: ImageCandidate[] = [];
   GAMETDB_REGIONS.forEach((region, r) => {

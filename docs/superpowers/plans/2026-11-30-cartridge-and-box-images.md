@@ -19,7 +19,7 @@
 - **IGDB matches must be exact.** An Edition or bundle never borrows another product's box. No confident match means a placeholder.
 - **GameTDB region order:** `US, CA, EN, AU, JA, DE, FR, ES, IT, NL, KO, ZH, RU, MX, SA`, in that order. For the version's own product codes: the USA row's code first, then codes from rows in EUR/AUS/UKV/CAN, then the rest.
 - **GameTDB URLs:**
-  - box: `https://art.gametdb.com/switch/cover/{R}/{ID}.jpg`
+  - box: `https://art.gametdb.com/switch/coverM/{R}/{ID}.jpg`
   - cart: `https://art.gametdb.com/switch/cart/{R}/{ID}.png`
 - **R2 keys:**
   - GameTDB: `gametdb/{box|cart}/{R}/{ID}.{jpg|png}`

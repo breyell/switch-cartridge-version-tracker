@@ -32,7 +32,7 @@ function fakeFetch(replies: Record<string, Reply>) {
 }
 
 const tdb = (kind: "cover" | "cart", region: string, id: string) =>
-  `https://art.gametdb.com/switch/${kind}/${region}/${id}.${kind === "cover" ? "jpg" : "png"}`;
+  `https://art.gametdb.com/switch/${kind === "cover" ? "coverM" : "cart"}/${region}/${id}.${kind === "cover" ? "jpg" : "png"}`;
 
 async function seedVersion(db: Db, name: string, platform: "switch1" | "switch2", rows: { region: string; cartCode: string }[]) {
   const [g] = await db
@@ -134,7 +134,7 @@ test("upgrades a non-US image when a better region appears", async () => {
 
   const much = fakeFetch({});
   await runImageBatch(t.db, t.bucket, { fetcher: much.fetcher, now: T0 + 400 * DAY });
-  expect(much.urls.filter((u) => u.includes("/cover/"))).toEqual([]);
+  expect(much.urls.filter((u) => u.includes("/coverM/"))).toEqual([]);
 });
 
 test("a non-US image with nothing better is kept and not re-asked for another 30 days", async () => {
@@ -157,7 +157,7 @@ test("blocked images are removed and never re-checked", async () => {
   expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "blocked", r2Key: null });
   const later = fakeFetch({ [tdb("cover", "US", "ACBAA")]: JPEG });
   await runImageBatch(t.db, t.bucket, { fetcher: later.fetcher, now: T0 + 400 * DAY });
-  expect(later.urls.filter((u) => u.includes("/cover/"))).toEqual([]);
+  expect(later.urls.filter((u) => u.includes("/coverM/"))).toEqual([]);
   expect(await blockImage(t.db, t.bucket, 9999, "box")).toBe(false);
 });
 

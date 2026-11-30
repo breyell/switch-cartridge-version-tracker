@@ -44,3 +44,16 @@ test("public pages render for signed-out visitors", async ({ page }) => {
   await page.goto("/collection");
   await expect(page).toHaveURL(/\/login/);
 });
+
+test("every version shows box art and a cartridge, real or placeholder", async ({ page }) => {
+  await page.goto("/games?q=animal+crossing+new+horizons&platform=switch1");
+  await page.getByRole("link", { name: /^Animal Crossing: New Horizons/ }).first().click();
+  for (const name of ["Nintendo Switch", "Nintendo Switch 2 Edition"]) {
+    const figures = page.getByRole("region", { name, exact: true }).getByRole("figure");
+    await expect(figures).toHaveCount(2);
+    for (const f of await figures.all()) {
+      await expect(f.locator("img").or(f.getByText("No image yet"))).toBeVisible();
+    }
+  }
+  await expect(page.getByText("Box and cartridge images: GameTDB and IGDB.")).toBeVisible();
+});

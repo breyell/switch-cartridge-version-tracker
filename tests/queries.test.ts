@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { countDistinct, eq, isNull } from "drizzle-orm";
-import { cartRevision, game } from "@/lib/db/schema";
+import { cartRevision, game, versionImage } from "@/lib/db/schema";
 import { getGame, getGroup, groupTitle, versionChoices, lastSync, recentChanges, recentChangesForUser, searchGames } from "@/lib/collection/queries";
 import { seedOwned, seedUser, seedWatch } from "./helpers/seed";
 import { runSync } from "@/lib/sync/run";
@@ -91,6 +91,16 @@ describe("game groups", () => {
     expect(g?.title).toBe("Animal Crossing: New Horizons");
     expect(g?.versions.map((v) => [v.platform, v.label])).toEqual([["switch1", "Nintendo Switch"], ["switch2", "Nintendo Switch 2 Edition"]]);
     expect(await getGroup(t.db, 999_999)).toBeNull();
+  });
+  test("getGroup includes image keys", async () => {
+    const s1 = await idOf("animal crossing: new horizons");
+    await t.db.insert(versionImage).values({ gameId: s1, kind: "box", status: "found", source: "gametdb", region: "US", r2Key: "gametdb/box/US/ACBAA.jpg", rank: 0, checkedAt: 1 });
+    try {
+      const g = await getGroup(t.db, s1);
+      expect(g?.versions.map((v) => v.images)).toEqual([{ box: "gametdb/box/US/ACBAA.jpg", cart: null }, { box: null, cart: null }]);
+    } finally {
+      await t.db.delete(versionImage);
+    }
   });
   test("missing members are left out of Browse but stay on the page", async () => {
     const s2 = await idOf("animal crossing: new horizons - nintendo switch 2 edition");

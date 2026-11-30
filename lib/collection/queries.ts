@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db/types";
 import { versionLabel } from "@/lib/sheet/family";
 import { normalizeName } from "@/lib/sheet/normalize";
 import type { Party, Platform } from "@/lib/sheet/types";
+import { imageKeysFor, type VersionImages } from "@/lib/images/queries";
 
 export const PAGE_SIZE = 50;
 
@@ -170,7 +171,7 @@ export async function getGame(db: Db, id: number): Promise<GameDetail | null> {
 export interface GameGroup {
   title: string;
   /** Every version, including ones that have dropped off the sheet; Switch 1 first. */
-  versions: (GameDetail & { label: string })[];
+  versions: (GameDetail & { label: string; images: VersionImages })[];
 }
 
 /** The game with this id plus every other version of it. */
@@ -181,7 +182,8 @@ export async function getGroup(db: Db, id: number): Promise<GameGroup | null> {
     ? (await db.select({ id: game.id }).from(game).where(eq(game.familyKey, g.familyKey))).map((m) => m.id)
     : [id];
   const details = (await Promise.all(ids.map((m) => getGame(db, m)))).filter((d): d is GameDetail => d !== null);
-  const labelled = details.map((d) => ({ ...d, label: versionLabel(d.platform, d.displayName) }));
+  const images = await imageKeysFor(db, details.map((d) => d.id));
+  const labelled = details.map((d) => ({ ...d, label: versionLabel(d.platform, d.displayName), images: images.get(d.id)! }));
   // The sheet sometimes spells one game two ways on the same console; tell those sections apart by region.
   const uses = new Map<string, number>();
   for (const v of labelled) uses.set(v.label, (uses.get(v.label) ?? 0) + 1);

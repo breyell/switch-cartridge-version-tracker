@@ -20,7 +20,7 @@ test("gametdbCandidates: region order and URLs", () => {
   const c = gametdbCandidates("cart", ["ACBAA"]);
   expect(c.map((x) => x.region).slice(0, 4)).toEqual(["US", "CA", "EN", "AU"]);
   expect(c[0]).toMatchObject({ source: "gametdb", url: "https://art.gametdb.com/switch/cart/US/ACBAA.png", key: "gametdb/cart/US/ACBAA.png" });
-  expect(gametdbCandidates("box", ["ACBAA"])[0].url).toBe("https://art.gametdb.com/switch/cover/US/ACBAA.jpg");
+  expect(gametdbCandidates("box", ["ACBAA"])[0].url).toBe("https://art.gametdb.com/switch/coverM/US/ACBAA.jpg");
 });
 
 test("a US image of the second code outranks a JA image of the first", () => {

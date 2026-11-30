@@ -2,30 +2,36 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/Badges";
 import { OwnCartForm } from "@/components/OwnCartForm";
 import { RegionTile } from "@/components/RegionTile";
+import { VersionArt } from "@/components/VersionArt";
 import { WatchControls } from "@/components/WatchControls";
 import type { OwnedCartView, WatchView } from "@/lib/collection/collection";
 import { revisionOptions } from "@/lib/collection/options";
 import type { GameDetail } from "@/lib/collection/queries";
+import type { VersionImages } from "@/lib/images/queries";
 import { formatDate } from "@/lib/format";
 import { formatRevision } from "@/lib/sheet/format";
 
 type Props = {
-  version: GameDetail & { label: string };
+  version: GameDetail & { label: string; images: VersionImages };
   /** The group's title; the sheet's full name is shown when it differs. */
   title: string;
   signedIn: boolean;
   owned: OwnedCartView[];
   watching: WatchView[];
+  /** The page's first section: its images load eagerly. */
+  first?: boolean;
 };
 
 /** One version of a game (e.g. the Switch 2 Edition): its own regions, controls, notes and earlier revisions. */
-export function VersionSection({ version: g, title, signedIn, owned, watching }: Props) {
+export function VersionSection({ version: g, title, signedIn, owned, watching, first = false }: Props) {
   const headingId = `version-${g.id}`;
   const regionCodes = g.regions.map((r) => r.region).filter((r) => r !== "Unknown");
   const drm = g.notes.some((n) => n.kind === "drm");
   const compat = g.notes.find((n) => n.kind === "sw2_compat");
   // A version that left the sheet has no regions to add or watch; its carts are re-linked from My carts.
   const listed = g.missingSince === null;
+  const currentRows = g.regions.flatMap((r) => r.rows);
+  const keyCardOnly = currentRows.length > 0 && currentRows.every((r) => r.isKeyCard);
 
   return (
     <section id={headingId} aria-labelledby={`${headingId}-h`} className="mt-10 scroll-mt-6 border-t-2 border-ink pt-6 first-of-type:mt-6">
@@ -34,6 +40,8 @@ export function VersionSection({ version: g, title, signedIn, owned, watching }:
         {g.displayName !== title && <><span className="text-ink">{g.displayName}</span> · </>}
         {g.party === "first" ? "Nintendo" : "Third party / indie"}
       </p>
+
+      <VersionArt title={g.displayName} label={g.label} platform={g.platform} images={g.images} keyCardOnly={keyCardOnly} eager={first} />
 
       {g.missingSince && (
         <p role="status" className="mt-4 rounded-lg bg-newer-bg px-4 py-3">

@@ -48,9 +48,10 @@ export default async function GamePage({ params }: Props) {
         </p>
       )}
 
-      {group.versions.map((v) => (
+      {group.versions.map((v, i) => (
         <VersionSection
           key={v.id}
+          first={i === 0}
           version={v}
           title={group.title}
           signedIn={Boolean(session)}
