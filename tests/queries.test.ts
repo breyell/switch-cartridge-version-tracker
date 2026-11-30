@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { countDistinct, eq, isNull } from "drizzle-orm";
 import { game } from "@/lib/db/schema";
-import { getGame, lastSync, recentChanges, recentChangesForUser, searchGames } from "@/lib/collection/queries";
+import { getGame, getGroup, groupTitle, versionChoices, lastSync, recentChanges, recentChangesForUser, searchGames } from "@/lib/collection/queries";
 import { seedOwned, seedUser, seedWatch } from "./helpers/seed";
 import { runSync } from "@/lib/sync/run";
 import { createTestDb, type TestDb } from "./helpers/db";
@@ -25,14 +25,14 @@ describe("searchGames", () => {
   test("finds games by name, case-insensitively", async () => {
     const { games, total } = await searchGames(t.db, { text: "KIRBY", page: 1 });
     expect(total).toBe(2);
-    expect(games.map((g) => g.displayName)).toEqual(["Kirby Air Riders", "Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World"]);
+    expect(games.map((g) => g.title)).toEqual(["Kirby Air Riders", "Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World"]);
   });
   test("an ASCII hyphen matches an en dash in the sheet", async () => {
     const { total } = await searchGames(t.db, { text: "forgotten land - nintendo switch 2", page: 1 });
     expect(total).toBe(1);
   });
   test("words match independently, ignoring punctuation and order", async () => {
-    const names = async (text: string) => (await searchGames(t.db, { text, page: 1 })).games.map((g) => g.displayName);
+    const names = async (text: string) => (await searchGames(t.db, { text, page: 1 })).games.map((g) => g.title);
     expect(await names("animal crossing new horizons")).toContain("Animal Crossing: New Horizons");
     expect(await names("horizons animal")).toContain("Animal Crossing: New Horizons");
     expect(await names("mario kart world")).toEqual(["Mario Kart World"]);
@@ -45,7 +45,7 @@ describe("searchGames", () => {
   test("filters by platform, party and region", async () => {
     const s2 = await searchGames(t.db, { platform: "switch2", party: "first", page: 1 });
     expect(s2.total).toBeGreaterThan(0);
-    expect(s2.games.every((g) => g.platform === "switch2" && g.party === "first")).toBe(true);
+    expect(s2.games.every((g) => g.versions.some((v) => v.platform === "switch2" && v.party === "first"))).toBe(true);
     const jpn = await searchGames(t.db, { region: "JPN", text: "donkey kong bananza", page: 1 });
     expect(jpn.games[0].regions).toEqual(["EUR", "JPN", "USA"]);
     expect((await searchGames(t.db, { region: "KOR", text: "donkey kong bananza", page: 1 })).total).toBe(0);
@@ -56,16 +56,63 @@ describe("searchGames", () => {
     expect(complete.total).toBeLessThan(all.total);
     expect(complete.games.every((g) => g.hasComplete)).toBe(true);
   });
-  test("pages are 50 long and ordered by name", async () => {
+  test("pages are 50 groups long and ordered by group key", async () => {
     const p1 = await searchGames(t.db, { page: 1 });
     expect(p1.games).toHaveLength(50);
-    const names = p1.games.map((g) => g.displayName.toLowerCase());
-    expect([...names].sort()).toEqual(names);
+    const keys = p1.games.map((g) => g.familyKey);
+    expect([...keys].sort()).toEqual(keys);
     expect(p1.total).toBeGreaterThan(50);
     const p2 = await searchGames(t.db, { page: 2 });
     expect(p2.games.length).toBe(p1.total - 50);
-    expect(p2.games[0].displayName.toLowerCase() >= names[49]).toBe(true);
+    expect(p2.games[0].familyKey > keys[49]).toBe(true);
     expect((await searchGames(t.db, { page: 99 })).games).toEqual([]);
+  });
+});
+
+describe("game groups", () => {
+  test("searchGames groups versions", async () => {
+    const { games, total } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
+    expect(total).toBe(1);
+    expect(games[0].title).toBe("Animal Crossing: New Horizons");
+    expect(games[0].versions.map((v) => v.label)).toEqual(["Nintendo Switch", "Nintendo Switch 2 Edition"]);
+    expect(games[0].id).toBe(await idOf("animal crossing: new horizons"));
+  });
+  test("total counts groups", async () => {
+    const [{ n }] = await t.db.select({ n: countDistinct(game.familyKey) }).from(game).where(isNull(game.missingSince));
+    expect((await searchGames(t.db, { page: 1 })).total).toBe(n);
+  });
+  test("key card tag", async () => {
+    const tag = async (text: string) => (await searchGames(t.db, { text, page: 1 })).games[0].keyCards;
+    expect(await tag("bravely default flying fairy")).toBe("all");
+    expect(await tag("1-2-switch")).toBe("none");
+  });
+  test("getGroup returns every version, Switch 1 first", async () => {
+    const g = await getGroup(t.db, await idOf("animal crossing: new horizons - nintendo switch 2 edition"));
+    expect(g?.title).toBe("Animal Crossing: New Horizons");
+    expect(g?.versions.map((v) => [v.platform, v.label])).toEqual([["switch1", "Nintendo Switch"], ["switch2", "Nintendo Switch 2 Edition"]]);
+    expect(await getGroup(t.db, 999_999)).toBeNull();
+  });
+  test("missing members are left out of Browse but stay on the page", async () => {
+    const s2 = await idOf("animal crossing: new horizons - nintendo switch 2 edition");
+    await t.db.update(game).set({ missingSince: 5000 }).where(eq(game.id, s2));
+    try {
+      const { games } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
+      expect(games[0].versions.map((v) => v.label)).toEqual(["Nintendo Switch"]);
+      expect((await getGroup(t.db, s2))?.versions).toHaveLength(2);
+    } finally {
+      await t.db.update(game).set({ missingSince: null }).where(eq(game.id, s2));
+    }
+  });
+  test("versionChoices lists each version of each group for the re-link picker", async () => {
+    const { games } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
+    expect(versionChoices(games)).toEqual([
+      { id: await idOf("animal crossing: new horizons"), name: "Animal Crossing: New Horizons (Nintendo Switch)" },
+      { id: await idOf("animal crossing: new horizons - nintendo switch 2 edition"), name: "Animal Crossing: New Horizons (Nintendo Switch 2 Edition)" },
+    ]);
+  });
+  test("groupTitle picks the shortest name", () => {
+    expect(groupTitle(["Kirby and the Forgotten Land – Nintendo Switch 2 Edition", "Kirby and the Forgotten Land"])).toBe("Kirby and the Forgotten Land");
+    expect(groupTitle(["B", "A"])).toBe("A");
   });
 });
 

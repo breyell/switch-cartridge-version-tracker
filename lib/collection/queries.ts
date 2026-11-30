@@ -1,18 +1,22 @@
-import { and, asc, count, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, countDistinct, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { cartRevision, changeEvent, game, gameNote, ownedCart, syncRun, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
+import { versionLabel } from "@/lib/sheet/family";
 import { normalizeName } from "@/lib/sheet/normalize";
 import type { Party, Platform } from "@/lib/sheet/types";
 
 export const PAGE_SIZE = 50;
 
+/** One Browse row: every present version of a game (Switch 1, Switch 2 Edition, + DLC bundles). */
 export interface GameListItem {
+  /** The version the row links to (Switch 1 first). */
   id: number;
-  displayName: string;
-  platform: Platform;
-  party: Party;
+  familyKey: string;
+  title: string;
+  versions: { id: number; label: string; platform: Platform; party: Party }[];
   regions: string[];
   hasComplete: boolean;
+  keyCards: "none" | "some" | "all";
 }
 
 export interface SearchQuery {
@@ -38,7 +42,19 @@ function searchWords(text: string): string[] {
 const currentRowExists = (extra: SQL) =>
   sql`exists (select 1 from ${cartRevision} where ${cartRevision.gameId} = ${game.id} and ${cartRevision.isCurrent} = 1 and ${extra})`;
 
-/** Browse/search games still on the sheet. Text matches the normalised name, so dashes/quotes/case don't matter. */
+/** A group's display title: its shortest name (usually the base game), ties broken alphabetically. */
+export function groupTitle(names: string[]): string {
+  return [...names].sort((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? "";
+}
+
+type Version = { id: number; platform: Platform; displayName: string };
+const byVersion = (a: Version & { label: string }, b: Version & { label: string }) =>
+  (a.platform === b.platform ? 0 : a.platform === "switch1" ? -1 : 1) || a.label.localeCompare(b.label) || a.id - b.id;
+
+/**
+ * Browse/search game groups still on the sheet. A group matches when any of its
+ * present versions matches; text matches the normalised name, so dashes/quotes/case don't matter.
+ */
 export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: GameListItem[]; total: number }> {
   const filters: SQL[] = [isNull(game.missingSince)];
   if (q.text?.trim()) {
@@ -52,34 +68,62 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
   if (q.hasComplete) filters.push(currentRowExists(sql`${cartRevision.completeOnCart} = 1`));
   const where = and(...filters);
 
-  const [{ total }] = await db.select({ total: count() }).from(game).where(where);
+  const [{ total }] = await db.select({ total: countDistinct(game.familyKey) }).from(game).where(where);
   const page = Math.max(1, Math.floor(q.page) || 1);
-  const rows = await db
-    .select({ id: game.id, displayName: game.displayName, platform: game.platform, party: game.party })
-    .from(game)
-    .where(where)
-    .orderBy(asc(sql`lower(${game.displayName})`), asc(game.id))
-    .limit(PAGE_SIZE)
-    .offset((page - 1) * PAGE_SIZE);
-  if (!rows.length) return { games: [], total };
+  const keys = (
+    await db
+      .selectDistinct({ k: game.familyKey })
+      .from(game)
+      .where(where)
+      .orderBy(asc(game.familyKey))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE)
+  ).map((r) => r.k);
+  if (!keys.length) return { games: [], total };
 
+  const inPage = and(inArray(game.familyKey, keys), isNull(game.missingSince));
+  const members = await db
+    .select({ id: game.id, displayName: game.displayName, platform: game.platform, party: game.party, familyKey: game.familyKey })
+    .from(game)
+    .where(inPage);
   const facts = await db
     .select({
-      gameId: cartRevision.gameId,
+      familyKey: game.familyKey,
       regions: sql<string>`group_concat(distinct ${cartRevision.region})`,
       hasComplete: sql<number>`max(${cartRevision.completeOnCart})`,
+      anyKey: sql<number>`max(${cartRevision.isKeyCard})`,
+      allKey: sql<number>`min(${cartRevision.isKeyCard})`,
     })
     .from(cartRevision)
-    .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, rows.map((r) => r.id))))
-    .groupBy(cartRevision.gameId);
-  const byId = new Map(facts.map((f) => [f.gameId, f]));
+    .innerJoin(game, eq(game.id, cartRevision.gameId))
+    .where(and(eq(cartRevision.isCurrent, true), inPage))
+    .groupBy(game.familyKey);
+  const factsByKey = new Map(facts.map((f) => [f.familyKey, f]));
+
   return {
     total,
-    games: rows.map((r) => {
-      const f = byId.get(r.id);
-      return { ...r, regions: (f?.regions ?? "").split(",").filter(Boolean).sort(), hasComplete: Boolean(f?.hasComplete) };
+    games: keys.map((familyKey) => {
+      const versions = members
+        .filter((m) => m.familyKey === familyKey)
+        .map((m) => ({ ...m, label: versionLabel(m.platform, m.displayName) }))
+        .sort(byVersion);
+      const f = factsByKey.get(familyKey);
+      return {
+        id: versions[0].id,
+        familyKey,
+        title: groupTitle(versions.map((v) => v.displayName)),
+        versions: versions.map(({ id, label, platform, party }) => ({ id, label, platform, party })),
+        regions: (f?.regions ?? "").split(",").filter(Boolean).sort(),
+        hasComplete: Boolean(f?.hasComplete),
+        keyCards: !f?.anyKey ? "none" : f.allKey ? "all" : "some",
+      };
     }),
   };
+}
+
+/** Flattens Browse groups into one pickable entry per version (the re-link picker needs a specific version). */
+export function versionChoices(games: GameListItem[]): { id: number; name: string }[] {
+  return games.flatMap((g) => g.versions.map((v) => ({ id: v.id, name: `${g.title} (${v.label})` })));
 }
 
 export type RevisionRow = typeof cartRevision.$inferSelect;
@@ -121,6 +165,25 @@ export async function getGame(db: Db, id: number): Promise<GameDetail | null> {
     past: revisions.filter((r) => !r.isCurrent).sort((a, b) => (a.revisionNumber ?? -1) - (b.revisionNumber ?? -1)),
     notes: notes.map((n) => ({ kind: n.kind, data: JSON.parse(n.dataJson) })),
   };
+}
+
+export interface GameGroup {
+  title: string;
+  /** Every version, including ones that have dropped off the sheet; Switch 1 first. */
+  versions: (GameDetail & { label: string })[];
+}
+
+/** The game with this id plus every other version of it. */
+export async function getGroup(db: Db, id: number): Promise<GameGroup | null> {
+  const [g] = await db.select({ familyKey: game.familyKey }).from(game).where(eq(game.id, id));
+  if (!g) return null;
+  const ids = g.familyKey
+    ? (await db.select({ id: game.id }).from(game).where(eq(game.familyKey, g.familyKey))).map((m) => m.id)
+    : [id];
+  const details = (await Promise.all(ids.map((m) => getGame(db, m)))).filter((d): d is GameDetail => d !== null);
+  const versions = details.map((d) => ({ ...d, label: versionLabel(d.platform, d.displayName) })).sort(byVersion);
+  const present = versions.filter((v) => v.missingSince === null);
+  return { title: groupTitle((present.length ? present : versions).map((v) => v.displayName)), versions };
 }
 
 export interface ChangeListItem {

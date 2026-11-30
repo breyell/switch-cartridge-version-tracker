@@ -5,7 +5,7 @@ import {
   CollectionError, addOwnedCart, relinkOwnedCart, removeOwnedCart, removeWatch, setWatch, updateOwnedCart,
 } from "./collection";
 import { type RevisionOption, parseRevisionChoice, revisionOptions } from "./options";
-import { type GameListItem, getGame, searchGames } from "./queries";
+import { getGame, searchGames, versionChoices } from "./queries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -67,11 +67,11 @@ export async function removeWatchAction(watchId: number): Promise<ActionResult> 
 }
 
 /** Game picker for re-linking a cart whose game left the sheet. */
-export async function findGamesAction(text: string): Promise<GameListItem[]> {
+export async function findGamesAction(text: string): Promise<{ id: number; name: string }[]> {
   await requireUser();
   const q = String(text).slice(0, 100).trim();
   if (q.length < 2) return [];
-  return (await searchGames(getDb(), { text: q, page: 1 })).games.slice(0, 10);
+  return versionChoices((await searchGames(getDb(), { text: q, page: 1 })).games).slice(0, 10);
 }
 
 /** Revision choices for editing a cart on the collection page (loaded on demand). */

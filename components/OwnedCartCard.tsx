@@ -7,7 +7,6 @@ import {
 } from "@/lib/collection/actions";
 import type { OwnedCartView } from "@/lib/collection/collection";
 import { type RevisionOption, currentRevisionChoice } from "@/lib/collection/options";
-import type { GameListItem } from "@/lib/collection/queries";
 import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import { StatusBadge } from "./Badges";
 
@@ -15,7 +14,7 @@ export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit" | "relink">("view");
   const [options, setOptions] = useState<RevisionOption[] | null>(null);
-  const [matches, setMatches] = useState<GameListItem[]>([]);
+  const [matches, setMatches] = useState<{ id: number; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const act = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
@@ -89,7 +88,7 @@ export function OwnedCartCard({ cart }: { cart: OwnedCartView }) {
             {matches.map((m) => (
               <li key={m.id}>
                 <button className="text-left underline" onClick={() => act(() => relinkOwnedCartAction(cart.id, m.id))}>
-                  {m.displayName} ({PLATFORM_LABEL[m.platform]}, {m.regions.join(" ")})
+                  {m.name}
                 </button>
               </li>
             ))}
