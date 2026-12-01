@@ -1,7 +1,11 @@
 import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
 export default defineConfig(({ mode }) => {
-  const dev = mode === "development";
+  // `vite dev --mode backfill` runs locally against the production database and image bucket, so
+  // image downloads come from this machine (GameTDB often refuses Cloudflare's network). Careful:
+  // everything done in that mode, including sign-ups, writes to production.
+  const backfill = mode === "backfill";
+  const dev = mode === "development" || backfill;
   return {
   accountId: "f352fb536ff5675d7842403ecac14aa2",
   worker: defineWorker({
@@ -20,10 +24,14 @@ export default defineConfig(({ mode }) => {
     env: {
       ASSETS: bindings.assets(),
       // Production database; local dev uses a fixed placeholder ID that keys its simulated state.
-      DB: bindings.d1({ name: "cart-revisions", id: dev ? "00000000-0000-4000-8000-000000000001" : "698b48e3-3dfe-4838-9392-4480b9ddfde4" }),
+      DB: bindings.d1({
+        name: "cart-revisions",
+        id: dev && !backfill ? "00000000-0000-4000-8000-000000000001" : "698b48e3-3dfe-4838-9392-4480b9ddfde4",
+        ...(backfill ? { dev: { remote: true } } : {}),
+      }),
       EMAIL: bindings.sendEmail(),
       // Box art and cartridge images, copied from GameTDB/IGDB by the daily job and served at /img/*.
-      IMAGES: bindings.r2({ name: "cart-revisions-images" }),
+      IMAGES: bindings.r2({ name: "cart-revisions-images", ...(backfill ? { dev: { remote: true } } : {}) }),
       APP_URL: bindings.text(dev ? "http://localhost:5173" : "https://cart-revisions.breyell.workers.dev"),
       // Email stays off in production until a domain is onboarded to Cloudflare Email Sending;
       // then set EMAIL_FROM to an address on it and EMAIL_ENABLED to "true".

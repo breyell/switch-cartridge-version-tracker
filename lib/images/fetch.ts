@@ -15,7 +15,7 @@ export async function fetchImage(
   const maxBytes = opts.maxBytes ?? 2 * MB;
   let res: Response;
   try {
-    res = await fetcher(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000), headers: { "user-agent": "cart-revisions-image-cache" } });
+    res = await fetcher(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000), headers: { "user-agent": "cart-revisions-image-cache" } });
   } catch (e) {
     return logged(url, String(e));
   }

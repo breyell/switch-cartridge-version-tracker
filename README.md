@@ -79,6 +79,13 @@ curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/images/block -
   -H "content-type: application/json" -d '{"gameId": 123, "kind": "box"}'   # kind: box or cart
 ```
 
+GameTDB often refuses connections from Cloudflare's network (HTTP 522). The daily job retries those the next day, so images fill in over time. To fill them in quickly, run the batches from your own machine against production:
+
+```bash
+pnpm exec vite dev --port 5174 --mode backfill    # local server bound to the production D1 and R2 — everything it does writes to production
+curl -X POST localhost:5174/api/admin/images -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # repeat until "versions": 0
+```
+
 ### Turning on email (and moving to your own domain)
 
 1. Pick a domain or subdomain on the account, for example `carts.retrohardwaretracker.com`, and add it to the Worker with `domains: ["carts.retrohardwaretracker.com"]` in `cloudflare.config.ts`.

@@ -64,7 +64,7 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
     (["box", "cart"] as const).filter((kind) => due(v[kind], opts.now)).map((kind) => ({ v, kind })),
   );
 
-  await pool(tasks, opts.concurrency ?? 4, async ({ v, kind }) => {
+  await pool(tasks, opts.concurrency ?? 2, async ({ v, kind }) => {
     let outcome: Outcome;
     try {
       outcome = await processKind(ctx, { ...v, rows: rows.get(v.id) ?? [] }, kind, v[kind]);
