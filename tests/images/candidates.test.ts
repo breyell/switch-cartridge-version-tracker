@@ -19,7 +19,7 @@ test("orderedCodes: USA first, then English regions, then the rest, deduped", ()
 test("gametdbCandidates: region order and URLs", () => {
   const c = gametdbCandidates("cart", ["ACBAA"]);
   expect(c.map((x) => x.region).slice(0, 4)).toEqual(["US", "CA", "EN", "AU"]);
-  expect(c[0]).toMatchObject({ source: "gametdb", url: "https://art.gametdb.com/switch/cart/US/ACBAA.png", key: "gametdb/cart/US/ACBAA.png" });
+  expect(c[0]).toMatchObject({ source: "gametdb", url: "https://art.gametdb.com/switch/cart/US/ACBAA.png", key: "gametdb/cart/US/ACBAA.webp" });
   expect(gametdbCandidates("box", ["ACBAA"])[0].url).toBe("https://art.gametdb.com/switch/coverM/US/ACBAA.jpg");
 });
 
@@ -36,6 +36,6 @@ test("switch 2 versions have no GameTDB candidates", () => {
 
 test("switch 1 versions get candidates from their own codes", () => {
   const c = candidatesFor({ platform: "switch1", rows: [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }, { region: "JPN", cartCode: "???" }] }, "cart");
-  expect(c[0].key).toBe("gametdb/cart/US/ACBAA.png");
+  expect(c[0].key).toBe("gametdb/cart/US/ACBAA.webp");
   expect(c.every((x) => x.key.includes("ACBAA"))).toBe(true);
 });

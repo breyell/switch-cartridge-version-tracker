@@ -15,7 +15,7 @@ All revision data comes from the [Nintendo Revised community spreadsheet](https:
 3. The whole snapshot is written to D1 in **one atomic batch**. Rows are sent as JSON and expanded with `json_each`, so about 4,300 rows need only a handful of statements.
 4. **Versions and key cards:** every version of a game (Switch 1 cart, Switch 2 Edition, "Switch 2 Edition + DLC" bundles) shares a `family_key` (`lib/sheet/family.ts`, with a short hand-kept alias list for names too different to match), so Browse and the game page show them together, one section per version. Rows with "Key" in *Download Available?* or a "Game key card" comment are stored as game-key cards and labelled as such.
 5. **Search** (`lib/search/*`): the search box suggests games as you type, and Browse ranks results best match first. Matching forgives typos, missing accents and spacing ("zleda", "pokemon", "mariokart"); it runs in the Worker over a 5-minute cached list of names, so there is no search service to run.
-6. **Images** (`lib/images/*`): after the sync, the job finds box art and a cartridge photo for up to 150 versions and copies them into the R2 bucket `cart-revisions-images`; pages load them from `/img/…`, which serves only images recorded in `version_image`. Switch 1 art comes from [GameTDB](https://www.gametdb.com/) by the product code in the cart code (`LA-H-ACBAA-USA` → `ACBAA`), preferring US, then English (CA, EN, AU), then other regions. Switch 2 versions are never looked up on GameTDB, because their codes collide with Switch 1 ones; their box art comes from IGDB by exact name when `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` are set. Anything without an image shows a drawn placeholder. Missing images, and found ones from outside the US, are re-checked after 30 days.
+6. **Images** (`lib/images/*`): after the sync, the job finds box art and a cartridge photo for up to 150 versions and shrinks each one with Cloudflare Images to a WebP at twice its on-page width (box 320px, cart 220px), and stores it in the R2 bucket `cart-revisions-images`; pages load them from `/img/…`, straight from R2 with no database lookup. A stored image's bytes never change (browsers keep `/img` for a year), so a new size needs new keys. Switch 1 art comes from [GameTDB](https://www.gametdb.com/) by the product code in the cart code (`LA-H-ACBAA-USA` → `ACBAA`), preferring US, then English (CA, EN, AU), then other regions. Switch 2 versions are never looked up on GameTDB, because their codes collide with Switch 1 ones; their box art comes from IGDB by exact name when `IGDB_CLIENT_ID`/`IGDB_CLIENT_SECRET` are set. Anything without an image shows a drawn placeholder. Missing images, and found ones from outside the US, are re-checked after 30 days.
 7. **Digests** (`lib/notify/*`): each verified user whose owned or watched carts are affected gets **one email per day at most**, with one-click unsubscribe. Sent events are recorded so nobody is emailed twice, and a failed send is retried for 7 days.
 
 ## Local development
@@ -52,6 +52,7 @@ pnpm test:e2e    # Playwright with your installed Chrome; needs network (syncs t
 Live at **https://cart-revisions.breyell.workers.dev**, on the Workers Paid account (ID `f352fb536ff5675d7842403ecac14aa2`, set in `cloudflare.config.ts`):
 
 - **R2:** `cart-revisions-images` (box and cartridge images).
+- **Images:** binding `IMAGE_TRANSFORMS`, which shrinks new images. Local dev, backfill mode included, uses Miniflare's offline version.
 - **D1:** `cart-revisions` (`698b48e3-3dfe-4838-9392-4480b9ddfde4`); migrations go through `pnpm db:migrate:remote`.
 - **Cron:** `0 6 * * *` UTC.
 - **Turnstile:** widget "Cart Revisions" for the workers.dev hostname; its site key is in the config.
@@ -85,6 +86,7 @@ GameTDB often refuses connections from Cloudflare's network (HTTP 522). The dail
 ```bash
 pnpm exec vite dev --port 5174 --mode backfill    # local server bound to the production D1 and R2 — everything it does writes to production
 curl -X POST localhost:5174/api/admin/images -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # repeat until "versions": 0
+curl -X POST "localhost:5174/api/admin/images/convert?limit=500" -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # one-off: shrinks images stored before WebP; repeat until "remaining" stops falling
 ```
 
 ### Turning on email (and moving to your own domain)

@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db/types";
 import { type BoxFinder, type ImageBatchResult, runImageBatch } from "@/lib/images/run";
+import type { Shrinker } from "@/lib/images/shrink";
 import type { NotificationChannel } from "@/lib/notify/channel";
 import { sendDigests } from "@/lib/notify/run";
 import { type SyncResult, runSync } from "@/lib/sync/run";
@@ -14,7 +15,7 @@ export interface ScheduledDeps {
   /** False until a sending domain is onboarded; the sync still runs, digests wait. */
   emailEnabled?: boolean;
   /** Box and cartridge images; skipped when absent. */
-  images?: { bucket: R2Bucket; switch2Box?: BoxFinder; fetcher?: typeof fetch; limit?: number };
+  images?: { bucket: R2Bucket; shrink: Shrinker; switch2Box?: BoxFinder; fetcher?: typeof fetch; limit?: number };
 }
 
 export type ScheduledResult = {
@@ -41,9 +42,9 @@ export async function runScheduled(deps: ScheduledDeps): Promise<ScheduledResult
 
 async function runImages(deps: ScheduledDeps, now: number): Promise<ScheduledResult["images"]> {
   if (!deps.images) return null;
-  const { bucket, switch2Box, fetcher, limit } = deps.images;
+  const { bucket, shrink, switch2Box, fetcher, limit } = deps.images;
   try {
-    const images = await runImageBatch(deps.db, bucket, { fetcher: fetcher ?? deps.fetcher, now, limit, switch2Box });
+    const images = await runImageBatch(deps.db, bucket, { fetcher: fetcher ?? deps.fetcher, now, limit, switch2Box, shrink });
     console.log(JSON.stringify({ event: "images", ...images }));
     return images;
   } catch (e) {

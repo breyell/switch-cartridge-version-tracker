@@ -19,18 +19,17 @@ export async function imageKeysFor(db: Db, gameIds: number[]): Promise<Map<numbe
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
+/** The only keys the image job writes (candidates.ts, and IGDB's `igdb/box/{id}`); anything else is a 404. */
+const IMAGE_KEY = /^(?:gametdb\/(?:box|cart)\/[A-Z]{2}\/[A-Z0-9]{5}|igdb\/box\/[a-z0-9]{1,40})\.(?:webp|jpg|png)$/;
+
 /**
- * The /img/{key} response. Only keys recorded as found are served, so the bucket can't be read by
- * guessing paths, and a blocked image disappears even if its object lingers.
+ * The /img/{key} response, read straight from R2 with no database lookup (it cost every image
+ * ~40ms). Only image-job keys are served, and the bucket holds nothing else: blocking an image
+ * deletes its object once no version uses it.
  */
-export async function serveImage(db: Db, bucket: R2Bucket, key: string): Promise<Response> {
+export async function serveImage(bucket: R2Bucket, key: string): Promise<Response> {
   const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=300" } });
-  if (!key) return notFound();
-  const recorded = await db.$client
-    .prepare("SELECT 1 FROM version_image WHERE r2_key = ?1 AND status = 'found' LIMIT 1")
-    .bind(key)
-    .first();
-  if (!recorded) return notFound();
+  if (!IMAGE_KEY.test(key)) return notFound();
   const object = await bucket.get(key);
   if (!object) return notFound();
   return new Response(object.body, {

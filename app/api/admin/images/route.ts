@@ -11,5 +11,6 @@ export async function POST(request: Request) {
   // Optional ?limit=N (1–150) for small trial runs.
   const asked = Number(new URL(request.url).searchParams.get("limit"));
   const limit = Number.isInteger(asked) && asked >= 1 && asked <= 150 ? asked : undefined;
-  return Response.json(await runImageBatch(deps.db, deps.images.bucket, { now: Date.now(), limit, switch2Box: deps.images.switch2Box }));
+  const { bucket, shrink, switch2Box } = deps.images;
+  return Response.json(await runImageBatch(deps.db, bucket, { now: Date.now(), limit, switch2Box, shrink }));
 }

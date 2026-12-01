@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db/types";
 import type { Platform } from "@/lib/sheet/types";
 import { candidatesFor, type ImageCandidate, type ImageKind } from "./candidates";
 import { fetchImage } from "./fetch";
+import type { Shrinker } from "./shrink";
 
 /** Finds Switch 2 box art candidates (IGDB); "error" means try again next run. */
 export type BoxFinder = (version: { id: number; platform: Platform; displayName: string }) => Promise<ImageCandidate[] | "error">;
@@ -29,6 +30,8 @@ export type ImageBatchOptions = {
   /** Outbound requests per run, so a run stays well inside the Workers subrequest limit. */
   maxFetches?: number;
   switch2Box?: BoxFinder;
+  /** Resizes and re-encodes each download before it is stored. */
+  shrink: Shrinker;
 };
 
 const DAY_MS = 86_400_000;
@@ -59,7 +62,10 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
   if (pending.length === 0) return result;
 
   const rows = await currentRows(db, pending.map((v) => v.id));
-  const ctx = { db, bucket, fetcher: opts.fetcher ?? fetch, now: opts.now, switch2Box: opts.switch2Box, budget: { left: opts.maxFetches ?? 1000 } };
+  const ctx: Ctx = {
+    db, bucket, fetcher: opts.fetcher ?? fetch, now: opts.now, switch2Box: opts.switch2Box, shrink: opts.shrink,
+    budget: { left: opts.maxFetches ?? 1000 },
+  };
   const tasks = pending.flatMap((v) =>
     (["box", "cart"] as const).filter((kind) => due(v[kind], opts.now)).map((kind) => ({ v, kind })),
   );
@@ -82,7 +88,7 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
   return result;
 }
 
-type Ctx = { db: Db; bucket: R2Bucket; fetcher: typeof fetch; now: number; switch2Box?: BoxFinder; budget: { left: number } };
+type Ctx = { db: Db; bucket: R2Bucket; fetcher: typeof fetch; now: number; switch2Box?: BoxFinder; shrink: Shrinker; budget: { left: number } };
 
 async function processKind(
   ctx: Ctx,
@@ -112,7 +118,9 @@ async function processKind(
     const image = await fetchImage(ctx.fetcher, c.url);
     if (image === "error") return "error";
     if (image === "absent") continue;
-    await ctx.bucket.put(c.key, image.body, { httpMetadata: { contentType: image.contentType } });
+    // A failure here throws: the caller records an error and tries again the next day.
+    const stored = await ctx.shrink(image, kind);
+    await ctx.bucket.put(c.key, stored.body, { httpMetadata: { contentType: stored.contentType } });
     await upsert(ctx.db, v.id, kind, {
       status: "found", source: c.source, region: c.region, r2Key: c.key, rank: c.rank, checkedAt: ctx.now,
       // US art is as good as it gets; anything else is looked at again in case US art appears.

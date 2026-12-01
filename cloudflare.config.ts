@@ -32,6 +32,9 @@ export default defineConfig(({ mode }) => {
       EMAIL: bindings.sendEmail(),
       // Box art and cartridge images, copied from GameTDB/IGDB by the daily job and served at /img/*.
       IMAGES: bindings.r2({ name: "cart-revisions-images", ...(backfill ? { dev: { remote: true } } : {}) }),
+      // Cloudflare Images, to shrink each download to a small WebP before it is stored. Local dev
+      // (backfill mode included) uses Miniflare's offline version, which costs nothing.
+      IMAGE_TRANSFORMS: bindings.images(),
       APP_URL: bindings.text(dev ? "http://localhost:5173" : "https://cart-revisions.breyell.workers.dev"),
       // Email stays off in production until a domain is onboarded to Cloudflare Email Sending;
       // then set EMAIL_FROM to an address on it and EMAIL_ENABLED to "true".

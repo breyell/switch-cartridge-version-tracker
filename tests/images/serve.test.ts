@@ -14,22 +14,30 @@ async function seed() {
     { gameId: g.id, kind: "cart", status: "blocked", r2Key: null, checkedAt: 1 },
   ]);
   await t.bucket.put("gametdb/box/US/ACBAA.jpg", new Uint8Array([1, 2, 3]), { httpMetadata: { contentType: "image/jpeg" } });
-  // An object in the bucket that no row points at (e.g. a blocked image's leftover) is never served.
-  await t.bucket.put("gametdb/cart/US/ACBAA.png", new Uint8Array([4]), { httpMetadata: { contentType: "image/png" } });
+  await t.bucket.put("gametdb/cart/US/ACBAA.webp", new Uint8Array([4]), { httpMetadata: { contentType: "image/webp" } });
+  // Not a path the image job ever writes: never served, whatever is in the bucket.
+  await t.bucket.put("other/secret.txt", new Uint8Array([5]), { httpMetadata: { contentType: "text/plain" } });
   return g.id;
 }
 
-test("serves only recorded keys", async () => {
+test("serves image-job keys straight from R2, without a database lookup", async () => {
   await seed();
-  const ok = await serveImage(t.db, t.bucket, "gametdb/box/US/ACBAA.jpg");
+  const ok = await serveImage(t.bucket, "gametdb/box/US/ACBAA.jpg");
   expect(ok.status).toBe(200);
   expect(ok.headers.get("content-type")).toBe("image/jpeg");
   expect(ok.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   expect(ok.headers.get("x-content-type-options")).toBe("nosniff");
   expect(ok.headers.get("content-security-policy")).toContain("default-src 'none'");
   expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-  for (const key of ["gametdb/cart/US/ACBAA.png", "nope.jpg", "../x", "gametdb/box/US/../US/ACBAA.jpg", ""]) {
-    expect((await serveImage(t.db, t.bucket, key)).status, key).toBe(404);
+  const webp = await serveImage(t.bucket, "gametdb/cart/US/ACBAA.webp");
+  expect(webp.headers.get("content-type")).toBe("image/webp");
+  for (const key of [
+    "other/secret.txt", "gametdb/box/US/MISSING.webp", "nope.jpg", "../x", "gametdb/box/US/../US/ACBAA.jpg",
+    "gametdb/box/US/ACBAA.svg", "gametdb/other/US/ACBAA.webp", "",
+  ]) {
+    const res = await serveImage(t.bucket, key);
+    expect(res.status, key).toBe(404);
+    expect(res.headers.get("cache-control"), key).toBe("public, max-age=300");
   }
 });
 

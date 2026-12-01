@@ -36,9 +36,10 @@ export function orderedCodes(rows: { region: string | null; cartCode: string }[]
 
 /** Every GameTDB URL to try for these codes, best first. Region outweighs code, so US art of any code beats JA art. */
 export function gametdbCandidates(kind: ImageKind, codes: string[]): ImageCandidate[] {
-  // coverM (about 350×570) stays sharp at the page's 160px on 2× screens; `cover` is only 160 wide.
+  // coverM (about 350×570) is big enough to shrink to the stored width; `cover` is only 160 wide.
   const folder = kind === "box" ? "coverM" : "cart";
   const ext = kind === "box" ? "jpg" : "png";
+  // Stored as WebP at STORED_WIDTH (shrink.ts). A key's bytes never change, so a new size needs new keys.
   const out: ImageCandidate[] = [];
   GAMETDB_REGIONS.forEach((region, r) => {
     codes.forEach((code, c) => {
@@ -46,7 +47,7 @@ export function gametdbCandidates(kind: ImageKind, codes: string[]): ImageCandid
         source: "gametdb",
         region,
         url: `https://art.gametdb.com/switch/${folder}/${region}/${code}.${ext}`,
-        key: `gametdb/${kind}/${region}/${code}.${ext}`,
+        key: `gametdb/${kind}/${region}/${code}.webp`,
         rank: r * 100 + c,
       });
     });
