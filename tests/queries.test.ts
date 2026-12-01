@@ -27,6 +27,18 @@ describe("searchGames", () => {
     expect(total).toBe(2);
     expect(games.map((g) => g.title)).toEqual(["Kirby Air Riders", "Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World"]);
   });
+  test("a typo still finds the game, best match first", async () => {
+    const { games, total } = await searchGames(t.db, { text: "anmal crosing", page: 1 });
+    expect(total).toBe(1);
+    expect(games[0].title).toBe("Animal Crossing: New Horizons");
+    const kirby = await searchGames(t.db, { text: "kirby forgoten", page: 1 });
+    expect(kirby.games.map((g) => g.title)).toEqual(["Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World"]);
+  });
+  test("text and filters combine: the matching version must pass the filters", async () => {
+    const both = await searchGames(t.db, { text: "animal crossing", platform: "switch2", page: 1 });
+    expect(both.games.map((g) => g.title)).toEqual(["Animal Crossing: New Horizons"]);
+    expect((await searchGames(t.db, { text: "kirby air riders", platform: "switch1", page: 1 })).total).toBe(0);
+  });
   test("an ASCII hyphen matches an en dash in the sheet", async () => {
     const { total } = await searchGames(t.db, { text: "forgotten land - nintendo switch 2", page: 1 });
     expect(total).toBe(1);

@@ -38,15 +38,17 @@ function prepare(entries: SearchEntry[]): Prepared[] {
 }
 
 /**
- * Every family with a version matching `query`, best first. A family scores as its best version.
+ * Every family with a version matching `query`, best first. A family scores as its best version;
+ * `include` limits which versions count (Browse's console/region filters).
  * Ties go to the shorter name, then alphabetical.
  */
-export function rankFamilies(entries: SearchEntry[], query: string): RankedFamily[] {
+export function rankFamilies(entries: SearchEntry[], query: string, include?: (entry: SearchEntry) => boolean): RankedFamily[] {
   const q = fold(query);
   const tokens = q.split(" ").filter(Boolean);
   if (!tokens.length) return [];
   const best = new Map<string, { id: number; score: number; name: string }>();
   for (const p of prepare(entries)) {
+    if (include && !include(p.entry)) continue;
     const score = scoreName(q, tokens, p);
     if (score === null) continue;
     const prev = best.get(p.entry.familyKey);

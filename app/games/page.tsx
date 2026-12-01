@@ -4,14 +4,13 @@ import { CompleteBadge, KeyCardTag } from "@/components/Badges";
 import { getDb } from "@/lib/db/client";
 import { PAGE_SIZE, searchGames } from "@/lib/collection/queries";
 import type { Party, Platform } from "@/lib/sheet/types";
+import { shortVersions } from "@/lib/sheet/family";
 
 export const metadata = { title: "Browse games" };
 
 type Params = { q?: string; platform?: string; party?: string; region?: string; complete?: string; page?: string };
 
 /** "Nintendo Switch 2 Edition + Mega Dimensions" → "Switch 2 Edition"; duplicates dropped. */
-const shortVersions = (labels: string[]) =>
-  [...new Set(labels.map((l) => l.replace(/^Nintendo /, "").replace(/\s+\+.*$/, "")))].join(" · ");
 
 const REGIONS = ["USA", "EUR", "JPN", "ASIA", "CHT", "KOR", "AUS"];
 

@@ -1,10 +1,11 @@
 import { and, asc, countDistinct, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { cartRevision, changeEvent, game, gameNote, ownedCart, syncRun, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
-import { versionLabel } from "@/lib/sheet/family";
-import { normalizeName } from "@/lib/sheet/normalize";
+import { groupTitle, versionLabel } from "@/lib/sheet/family";
 import type { Party, Platform } from "@/lib/sheet/types";
 import { imageKeysFor, type VersionImages } from "@/lib/images/queries";
+import { rankFamilies } from "@/lib/search/fuzzy";
+import { loadSearchEntries } from "@/lib/search/index";
 
 export const PAGE_SIZE = 50;
 
@@ -29,48 +30,38 @@ export interface SearchQuery {
   page: number;
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
-
-/** Normalised search words with edge punctuation trimmed ("crossing:" → "crossing"); capped to stay under D1's parameter limit. */
-function searchWords(text: string): string[] {
-  return normalizeName(text)
-    .split(" ")
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
-    .filter(Boolean)
-    .slice(0, 8);
-}
-
 const currentRowExists = (extra: SQL) =>
   sql`exists (select 1 from ${cartRevision} where ${cartRevision.gameId} = ${game.id} and ${cartRevision.isCurrent} = 1 and ${extra})`;
 
-/** A group's display title: its shortest name (usually the base game), ties broken alphabetically. */
-export function groupTitle(names: string[]): string {
-  return [...names].sort((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? "";
-}
+export { groupTitle };
 
 type Version = { id: number; platform: Platform; displayName: string };
 const byVersion = (a: Version & { label: string }, b: Version & { label: string }) =>
   (a.platform === b.platform ? 0 : a.platform === "switch1" ? -1 : 1) || a.label.localeCompare(b.label) || a.id - b.id;
 
 /**
- * Browse/search game groups still on the sheet. A group matches when any of its
- * present versions matches; text matches the normalised name, so dashes/quotes/case don't matter.
+ * Browse/search game groups still on the sheet. A group matches when any of its present versions
+ * matches. With text, matching is forgiving (typos, accents, spacing; lib/search/fuzzy.ts) and
+ * results come best match first; without, alphabetical.
  */
 export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: GameListItem[]; total: number }> {
   const filters: SQL[] = [isNull(game.missingSince)];
-  if (q.text?.trim()) {
-    const words = searchWords(q.text);
-    if (!words.length) return { games: [], total: 0 };
-    for (const w of words) filters.push(sql`${game.nameKey} like ${`%${escapeLike(w)}%`} escape '\\'`);
-  }
   if (q.platform) filters.push(eq(game.platform, q.platform));
   if (q.party) filters.push(eq(game.party, q.party));
   if (q.region) filters.push(currentRowExists(sql`${cartRevision.region} = ${q.region}`));
   if (q.hasComplete) filters.push(currentRowExists(sql`${cartRevision.completeOnCart} = 1`));
+  const page = Math.max(1, Math.floor(q.page) || 1);
+  if (q.text?.trim()) {
+    const entries = await loadSearchEntries(db);
+    // Only versions passing the other filters may match; none set means every present version.
+    const allowed = filters.length > 1 ? new Set((await db.select({ id: game.id }).from(game).where(and(...filters))).map((r) => r.id)) : null;
+    const ranked = rankFamilies(entries, q.text, allowed ? (e) => allowed.has(e.id) : undefined);
+    const keys = ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => r.familyKey);
+    return { total: ranked.length, games: await familyRows(db, keys) };
+  }
   const where = and(...filters);
 
   const [{ total }] = await db.select({ total: countDistinct(game.familyKey) }).from(game).where(where);
-  const page = Math.max(1, Math.floor(q.page) || 1);
   const keys = (
     await db
       .selectDistinct({ k: game.familyKey })
@@ -80,8 +71,12 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE)
   ).map((r) => r.k);
-  if (!keys.length) return { games: [], total };
+  return { total, games: await familyRows(db, keys) };
+}
 
+/** Browse rows for these families, in the given order. */
+async function familyRows(db: Db, keys: string[]): Promise<GameListItem[]> {
+  if (!keys.length) return [];
   const inPage = and(inArray(game.familyKey, keys), isNull(game.missingSince));
   const members = await db
     .select({ id: game.id, displayName: game.displayName, platform: game.platform, party: game.party, familyKey: game.familyKey })
@@ -101,9 +96,7 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
     .groupBy(game.familyKey);
   const factsByKey = new Map(facts.map((f) => [f.familyKey, f]));
 
-  return {
-    total,
-    games: keys.map((familyKey) => {
+  return keys.map((familyKey) => {
       const versions = members
         .filter((m) => m.familyKey === familyKey)
         .map((m) => ({ ...m, label: versionLabel(m.platform, m.displayName) }))
@@ -118,8 +111,7 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
         hasComplete: Boolean(f?.hasComplete),
         keyCards: !f?.anyKey ? "none" : f.allKey ? "all" : "some",
       };
-    }),
-  };
+    });
 }
 
 /** Flattens Browse groups into one pickable entry per version (the re-link picker needs a specific version). */

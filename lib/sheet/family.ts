@@ -32,3 +32,13 @@ export function versionLabel(platform: Platform, displayName: string): string {
   const rest = m[1].replace(/\s+/g, " ").trim();
   return rest ? `Nintendo Switch 2 Edition ${rest}` : "Nintendo Switch 2 Edition";
 }
+
+/** Versions for a one-line list: "Switch · Switch 2 Edition" (DLC bundles fold into their edition). */
+export function shortVersions(labels: string[]): string {
+  return [...new Set(labels.map((l) => l.replace(/^Nintendo /, "").replace(/\s+\+.*$/, "")))].join(" · ");
+}
+
+/** A group's display title: its shortest name (usually the base game), ties broken alphabetically. */
+export function groupTitle(names: string[]): string {
+  return [...names].sort((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? "";
+}
