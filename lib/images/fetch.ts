@@ -3,8 +3,8 @@ export type FetchedImage = { body: ArrayBuffer; contentType: string };
 const MB = 1024 * 1024;
 
 /**
- * Download one image. "absent" means the source answered and has no usable image there (404,
- * not an image, too big); "error" means we couldn't tell (network failure, timeout, 5xx, 429),
+ * Download one image. "absent" means the source answered and has no usable image there (404/410,
+ * not an image, too big); "error" means we couldn't tell (network failure, timeout, any other status),
  * so the caller should try again on a later run instead of recording it as missing.
  */
 export async function fetchImage(
@@ -19,8 +19,9 @@ export async function fetchImage(
   } catch {
     return "error";
   }
-  if (res.status >= 500 || res.status === 429) return discard(res, "error");
-  if (res.status !== 200) return discard(res, "absent");
+  // Only 404/410 say "no image here"; a 403 or 429 is a refusal, so we ask again later.
+  if (res.status === 404 || res.status === 410) return discard(res, "absent");
+  if (res.status !== 200) return discard(res, "error");
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   // Raster formats only: an SVG served from our own origin could run script.
   const magic = MAGIC.get(contentType);

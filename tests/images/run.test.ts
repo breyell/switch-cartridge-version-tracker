@@ -97,14 +97,37 @@ test("rejects non-image and oversized responses", async () => {
   expect((await rowFor(t.db, id, "cart")).status).toBe("missing");
 });
 
-test("network errors leave no row", async () => {
+test("network errors are never recorded as missing and are retried the next day", async () => {
   t = await createTestEnv();
   const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
   const f = fakeFetch({ [tdb("cover", "US", "ACBAA")]: "throw", [tdb("cart", "US", "ACBAA")]: { status: 503 } });
   const r = await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 });
   expect(r.errors).toBe(2);
-  expect(await rowFor(t.db, id, "box")).toBeUndefined();
-  expect(await rowFor(t.db, id, "cart")).toBeUndefined();
+  expect((await rowFor(t.db, id, "box")).status).toBe("error");
+  expect((await rowFor(t.db, id, "cart")).status).toBe("error");
+  // A failing version doesn't sit at the front of the queue: the backfill loop reaches 0.
+  expect((await runImageBatch(t.db, t.bucket, { fetcher: f.fetcher, now: T0 + 3_600_000 })).versions).toBe(0);
+  const ok = fakeFetch({ [tdb("cover", "US", "ACBAA")]: JPEG });
+  await runImageBatch(t.db, t.bucket, { fetcher: ok.fetcher, now: T0 + DAY + 1 });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", region: "US" });
+  expect((await rowFor(t.db, id, "cart")).status).toBe("missing");
+});
+
+test("an error while re-checking a found image keeps the image", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "JPN", cartCode: "LA-H-ACBAA-JPN" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({ [tdb("cover", "JA", "ACBAA")]: JPEG }).fetcher, now: T0 });
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({ [tdb("cover", "US", "ACBAA")]: "throw" }).fetcher, now: T0 + 31 * DAY });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", region: "JA", r2Key: "gametdb/box/JA/ACBAA.jpg" });
+});
+
+test("versions never checked go before monthly re-checks", async () => {
+  t = await createTestEnv();
+  await seedVersion(t.db, "Old", "switch1", [{ region: "USA", cartCode: "LA-H-AAAAA-USA" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0 });
+  const fresh = await seedVersion(t.db, "New", "switch1", [{ region: "USA", cartCode: "LA-H-BBBBB-USA" }]);
+  await runImageBatch(t.db, t.bucket, { fetcher: fakeFetch({}).fetcher, now: T0 + 31 * DAY, limit: 1 });
+  expect((await rowFor(t.db, fresh, "box")).status).toBe("missing");
 });
 
 test("missing is re-checked after 30 days, not before", async () => {

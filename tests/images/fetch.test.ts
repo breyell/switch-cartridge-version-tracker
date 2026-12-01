@@ -47,3 +47,8 @@ test("content types named like Object properties are rejected", async () => {
     expect(await fetchImage(reply(new Uint8Array(JPEG_BYTES), type), "u"), type).toBe("absent");
   }
 });
+
+test("only 404 and 410 mean no image; other refusals are errors to retry", async () => {
+  expect(await fetchImage(reply("", "text/html", 410), "u")).toBe("absent");
+  for (const status of [401, 403, 451, 400]) expect(await fetchImage(reply("", "text/html", status), "u"), String(status)).toBe("error");
+});

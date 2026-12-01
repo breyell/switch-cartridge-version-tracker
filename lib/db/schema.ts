@@ -58,23 +58,25 @@ export const gameNote = sqliteTable(
 );
 
 /**
- * Box art and cartridge image per version. `found` rows point at an R2 object; `missing` rows are
- * re-checked after 30 days; `blocked` rows were removed by an admin and are never re-checked.
+ * Box art and cartridge image per version. `found` rows point at an R2 object; `missing` means the
+ * sources had no image; `error` means they couldn't be reached (never shown as "no art"); `blocked`
+ * rows were removed by an admin. `next_check_at` says when to look again; null means never.
  */
 export const versionImage = sqliteTable(
   "version_image",
   {
     gameId: integer("game_id").notNull().references(() => game.id),
     kind: text("kind", { enum: ["box", "cart"] }).notNull(),
-    status: text("status", { enum: ["found", "missing", "blocked"] }).notNull(),
+    status: text("status", { enum: ["found", "missing", "error", "blocked"] }).notNull(),
     source: text("source", { enum: ["gametdb", "igdb"] }),
     region: text("region"),
     r2Key: text("r2_key"),
     /** Candidate rank of the stored image; lower is better (see lib/images/candidates.ts). */
     rank: integer("rank"),
     checkedAt: ms("checked_at").notNull(),
+    nextCheckAt: ms("next_check_at"),
   },
-  (t) => [primaryKey({ columns: [t.gameId, t.kind] }), index("version_image_r2_key").on(t.r2Key)],
+  (t) => [primaryKey({ columns: [t.gameId, t.kind] }), index("version_image_r2_key").on(t.r2Key), index("version_image_next_check").on(t.nextCheckAt)],
 );
 
 /** Highest revision ever seen per game+region; null = only key cards seen. */

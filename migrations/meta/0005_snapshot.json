@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3e92a3f7-e84a-4867-aa65-d64e1a07452d",
+  "id": "9ae61044-0a68-4e5b-916c-b6598b24ba14",
   "prevId": "2b276ef1-0c1f-4070-938f-cdf399f2e909",
   "tables": {
     "cart_revision": {
@@ -810,6 +810,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -817,6 +824,13 @@
           "name": "version_image_r2_key",
           "columns": [
             "r2_key"
+          ],
+          "isUnique": false
+        },
+        "version_image_next_check": {
+          "name": "version_image_next_check",
+          "columns": [
+            "next_check_at"
           ],
           "isUnique": false
         }

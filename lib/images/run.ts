@@ -31,34 +31,37 @@ export type ImageBatchOptions = {
   switch2Box?: BoxFinder;
 };
 
-const RECHECK_MS = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** Missing images, and found ones from outside the US, are looked for again after this long. */
+const RECHECK_MS = 30 * DAY_MS;
+/** A source that couldn't be reached is tried again after this long. */
+const RETRY_MS = DAY_MS;
 
-type Existing = { status: "found" | "missing" | "blocked"; region: string | null; rank: number | null; r2Key: string | null; checkedAt: number } | null;
+type Status = "found" | "missing" | "error" | "blocked";
+type Existing = { status: Status; region: string | null; rank: number | null; r2Key: string | null; nextCheckAt: number | null } | null;
 type PendingVersion = { id: number; platform: Platform; displayName: string; box: Existing; cart: Existing };
-type Outcome = "found" | "missing" | "kept" | "error" | "deferred" | "skip";
+type Outcome = "found" | "missing" | "kept" | "error" | "deferred";
 
-/** Whether a kind needs work: never checked, or missing/non-US and checked over 30 days ago. Blocked and US images never. */
-function due(e: Existing, cutoff: number): boolean {
-  if (!e) return true;
-  if (e.checkedAt >= cutoff) return false;
-  return e.status === "missing" || (e.status === "found" && e.region !== "US");
+/** Whether a kind needs work now: never looked at, or its next check is due. US and blocked images have none. */
+function due(e: Existing, now: number): boolean {
+  return !e || (e.nextCheckAt !== null && e.nextCheckAt <= now);
 }
 
 /**
  * One batch of the image job: for up to `limit` present versions that need it, find the best box
- * art and cartridge image, copy it into R2 and record it in `version_image`. Network failures
- * write nothing, so they are retried next run.
+ * art and cartridge image, copy it into R2 and record it in `version_image`. Versions never looked
+ * at go first, then the longest overdue. A source that can't be reached is retried the next day
+ * and is never recorded as "no image".
  */
 export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOptions): Promise<ImageBatchResult> {
-  const cutoff = opts.now - RECHECK_MS;
-  const pending = await pendingVersions(db, cutoff, opts.limit ?? 150);
+  const pending = await pendingVersions(db, opts.now, opts.limit ?? 150);
   const result: ImageBatchResult = { versions: pending.length, found: 0, missing: 0, errors: 0, kept: 0, deferred: 0 };
   if (pending.length === 0) return result;
 
   const rows = await currentRows(db, pending.map((v) => v.id));
   const ctx = { db, bucket, fetcher: opts.fetcher ?? fetch, now: opts.now, switch2Box: opts.switch2Box, budget: { left: opts.maxFetches ?? 1000 } };
   const tasks = pending.flatMap((v) =>
-    (["box", "cart"] as const).filter((kind) => due(v[kind], cutoff)).map((kind) => ({ v, kind })),
+    (["box", "cart"] as const).filter((kind) => due(v[kind], opts.now)).map((kind) => ({ v, kind })),
   );
 
   await pool(tasks, opts.concurrency ?? 4, async ({ v, kind }) => {
@@ -69,6 +72,7 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
       console.error(JSON.stringify({ event: "image_error", gameId: v.id, kind, message: String(e) }));
       outcome = "error";
     }
+    if (outcome === "error") await markError(ctx, v.id, kind, v[kind]);
     if (outcome === "found") result.found++;
     else if (outcome === "missing") result.missing++;
     else if (outcome === "kept") result.kept++;
@@ -109,17 +113,43 @@ async function processKind(
     if (image === "error") return "error";
     if (image === "absent") continue;
     await ctx.bucket.put(c.key, image.body, { httpMetadata: { contentType: image.contentType } });
-    await upsert(ctx.db, v.id, kind, { status: "found", source: c.source, region: c.region, r2Key: c.key, rank: c.rank, checkedAt: ctx.now });
+    await upsert(ctx.db, v.id, kind, {
+      status: "found", source: c.source, region: c.region, r2Key: c.key, rank: c.rank, checkedAt: ctx.now,
+      // US art is as good as it gets; anything else is looked at again in case US art appears.
+      nextCheckAt: c.region === "US" ? null : ctx.now + RECHECK_MS,
+    });
     if (existing?.r2Key && existing.r2Key !== c.key) await releaseKey(ctx.db, ctx.bucket, existing.r2Key);
     return "found";
   }
 
   if (upgrading) {
-    await ctx.db.update(versionImage).set({ checkedAt: ctx.now }).where(and(eq(versionImage.gameId, v.id), eq(versionImage.kind, kind)));
+    await ctx.db
+      .update(versionImage)
+      .set({ checkedAt: ctx.now, nextCheckAt: ctx.now + RECHECK_MS })
+      .where(and(eq(versionImage.gameId, v.id), eq(versionImage.kind, kind)));
     return "kept";
   }
-  await upsert(ctx.db, v.id, kind, { status: "missing", source: null, region: null, r2Key: null, rank: null, checkedAt: ctx.now });
+  await upsert(ctx.db, v.id, kind, { ...EMPTY, status: "missing", checkedAt: ctx.now, nextCheckAt: ctx.now + RECHECK_MS });
   return "missing";
+}
+
+const EMPTY = { source: null, region: null, r2Key: null, rank: null } as const;
+
+/**
+ * Couldn't reach the source: try again tomorrow. A found or missing row keeps what it knew; a
+ * version never looked at gets an `error` row, which pages treat as "no image yet".
+ */
+async function markError(ctx: Ctx, gameId: number, kind: ImageKind, existing: Existing) {
+  const nextCheckAt = ctx.now + RETRY_MS;
+  try {
+    if (existing && existing.status !== "error") {
+      await ctx.db.update(versionImage).set({ nextCheckAt }).where(and(eq(versionImage.gameId, gameId), eq(versionImage.kind, kind)));
+    } else {
+      await upsert(ctx.db, gameId, kind, { ...EMPTY, status: "error", checkedAt: ctx.now, nextCheckAt });
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ event: "image_error", gameId, kind, message: String(e) }));
+  }
 }
 
 /**
@@ -130,7 +160,7 @@ export async function blockImage(db: Db, bucket: R2Bucket, gameId: number, kind:
   const [g] = await db.select({ id: game.id }).from(game).where(eq(game.id, gameId));
   if (!g) return false;
   const [old] = await db.select().from(versionImage).where(and(eq(versionImage.gameId, gameId), eq(versionImage.kind, kind)));
-  await upsert(db, gameId, kind, { status: "blocked", source: null, region: null, r2Key: null, rank: null, checkedAt: old?.checkedAt ?? 0 });
+  await upsert(db, gameId, kind, { ...EMPTY, status: "blocked", checkedAt: old?.checkedAt ?? 0, nextCheckAt: null });
   if (old?.r2Key) await releaseKey(db, bucket, old.r2Key);
   return true;
 }
@@ -150,32 +180,33 @@ async function releaseKey(db: Db, bucket: R2Bucket, key: string) {
   if (!inUse) await bucket.delete(key);
 }
 
-async function pendingVersions(db: Db, cutoff: number, limit: number): Promise<PendingVersion[]> {
-  const dueSql = (t: "b" | "c") =>
-    `(${t}.status IS NULL OR (${t}.checked_at < ?1 AND (${t}.status = 'missing' OR (${t}.status = 'found' AND ${t}.region <> 'US'))))`;
+async function pendingVersions(db: Db, now: number, limit: number): Promise<PendingVersion[]> {
   const { results } = await db.$client
     .prepare(
       `SELECT g.id, g.platform, g.display_name AS displayName,
-              b.status AS bStatus, b.region AS bRegion, b.rank AS bRank, b.r2_key AS bKey, b.checked_at AS bChecked,
-              c.status AS cStatus, c.region AS cRegion, c.rank AS cRank, c.r2_key AS cKey, c.checked_at AS cChecked
+              b.status AS bStatus, b.region AS bRegion, b.rank AS bRank, b.r2_key AS bKey, b.next_check_at AS bNext,
+              c.status AS cStatus, c.region AS cRegion, c.rank AS cRank, c.r2_key AS cKey, c.next_check_at AS cNext
          FROM game g
          LEFT JOIN version_image b ON b.game_id = g.id AND b.kind = 'box'
          LEFT JOIN version_image c ON c.game_id = g.id AND c.kind = 'cart'
-        WHERE g.missing_since IS NULL AND (${dueSql("b")} OR ${dueSql("c")})
-        ORDER BY g.id
+        WHERE g.missing_since IS NULL
+          AND (b.game_id IS NULL OR c.game_id IS NULL OR b.next_check_at <= ?1 OR c.next_check_at <= ?1)
+        ORDER BY (b.game_id IS NULL OR c.game_id IS NULL) DESC,
+                 MIN(COALESCE(b.next_check_at, ?1), COALESCE(c.next_check_at, ?1)),
+                 g.id
         LIMIT ?2`,
     )
-    .bind(cutoff, limit)
+    .bind(now, limit)
     .all<Record<string, string | number | null>>();
   const existing = (r: Record<string, string | number | null>, p: "b" | "c"): Existing =>
     r[`${p}Status`] === null
       ? null
       : {
-          status: r[`${p}Status`] as "found" | "missing" | "blocked",
+          status: r[`${p}Status`] as Status,
           region: r[`${p}Region`] as string | null,
           rank: r[`${p}Rank`] as number | null,
           r2Key: r[`${p}Key`] as string | null,
-          checkedAt: r[`${p}Checked`] as number,
+          nextCheckAt: r[`${p}Next`] as number | null,
         };
   return results.map((r) => ({
     id: r.id as number,
