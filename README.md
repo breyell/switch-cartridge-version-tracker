@@ -86,7 +86,6 @@ GameTDB often refuses connections from Cloudflare's network (HTTP 522). The dail
 ```bash
 pnpm exec vite dev --port 5174 --mode backfill    # local server bound to the production D1 and R2 — everything it does writes to production
 curl -X POST localhost:5174/api/admin/images -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # repeat until "versions": 0
-curl -X POST "localhost:5174/api/admin/images/convert?limit=500" -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # one-off: shrinks images stored before WebP; repeat until "remaining" stops falling
 ```
 
 ### Turning on email (and moving to your own domain)
