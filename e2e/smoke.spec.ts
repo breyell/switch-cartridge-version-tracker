@@ -57,3 +57,21 @@ test("every version shows box art and a cartridge, real or placeholder", async (
   }
   await expect(page.getByText("Box and cartridge images: GameTDB and IGDB.")).toBeVisible();
 });
+
+test("search suggests games as you type, forgiving typos", async ({ page }) => {
+  await page.goto("/games");
+  const box = page.getByRole("combobox", { name: "Search games" });
+  await box.fill("animal crosing");
+  const suggestion = page.getByRole("option", { name: /Animal Crossing: New Horizons/ });
+  await expect(suggestion).toBeVisible();
+  await expect(suggestion).toContainText("Switch · Switch 2 Edition");
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Animal Crossing: New Horizons");
+
+  await page.goto("/games");
+  await page.getByRole("combobox", { name: "Search games" }).fill("zleda");
+  await page.getByRole("combobox", { name: "Search games" }).press("Enter");
+  await expect(page).toHaveURL(/q=zleda/);
+  await expect(page.getByRole("link", { name: /The Legend of Zelda/ }).first()).toBeVisible();
+});
