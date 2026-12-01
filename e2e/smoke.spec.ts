@@ -69,6 +69,16 @@ test("search suggests games as you type, forgiving typos", async ({ page }) => {
   await box.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Animal Crossing: New Horizons");
 
+  // Typing on after highlighting a suggestion drops the highlight: Enter searches what's typed.
+  await page.goto("/games");
+  const again = page.getByRole("combobox", { name: "Search games" });
+  await again.pressSequentially("zelda");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await again.press("ArrowDown");
+  await again.pressSequentially(" tears");
+  await again.press("Enter");
+  await expect(page).toHaveURL(/q=zelda\+tears/);
+
   await page.goto("/games");
   await page.getByRole("combobox", { name: "Search games" }).fill("zleda");
   await page.getByRole("combobox", { name: "Search games" }).press("Enter");

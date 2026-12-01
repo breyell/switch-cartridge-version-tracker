@@ -57,7 +57,9 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
     const allowed = filters.length > 1 ? new Set((await db.select({ id: game.id }).from(game).where(and(...filters))).map((r) => r.id)) : null;
     const ranked = rankFamilies(entries, q.text, allowed ? (e) => allowed.has(e.id) : undefined);
     const keys = ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => r.familyKey);
-    return { total: ranked.length, games: await familyRows(db, keys) };
+    // The name list is cached for a few minutes; a family that has since left the sheet has no rows.
+    const games = await familyRows(db, keys);
+    return { total: ranked.length - (keys.length - games.length), games };
   }
   const where = and(...filters);
 
@@ -96,11 +98,12 @@ async function familyRows(db: Db, keys: string[]): Promise<GameListItem[]> {
     .groupBy(game.familyKey);
   const factsByKey = new Map(facts.map((f) => [f.familyKey, f]));
 
-  return keys.map((familyKey) => {
+  return keys.flatMap((familyKey) => {
       const versions = members
         .filter((m) => m.familyKey === familyKey)
         .map((m) => ({ ...m, label: versionLabel(m.platform, m.displayName) }))
         .sort(byVersion);
+      if (!versions.length) return [];
       const f = factsByKey.get(familyKey);
       return {
         id: versions[0].id,

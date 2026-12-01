@@ -15,6 +15,8 @@ export function fold(s: string): string {
     .trim();
 }
 
+const MAX_WORDS = 10;
+
 /** Words that never sink a match on their own ("the zelda" still finds Zelda). */
 const STOP_WORDS = new Set(["the", "of", "and", "a"]);
 
@@ -43,33 +45,41 @@ function prepare(entries: SearchEntry[]): Prepared[] {
  * Ties go to the shorter name, then alphabetical.
  */
 export function rankFamilies(entries: SearchEntry[], query: string, include?: (entry: SearchEntry) => boolean): RankedFamily[] {
-  const q = fold(query);
-  const tokens = q.split(" ").filter(Boolean);
+  // Only the first 10 words count, so a pasted essay can't cost real CPU.
+  const tokens = fold(query.slice(0, 200)).split(" ").filter(Boolean).slice(0, MAX_WORDS);
   if (!tokens.length) return [];
-  const best = new Map<string, { id: number; score: number; name: string }>();
+  const q = tokens.join(" ");
+  const best = new Map<string, { id: number; score: number; strong: boolean; name: string }>();
   for (const p of prepare(entries)) {
     if (include && !include(p.entry)) continue;
-    const score = scoreName(q, tokens, p);
-    if (score === null) continue;
+    const m = scoreName(q, tokens, p);
+    if (m === null) continue;
     const prev = best.get(p.entry.familyKey);
-    if (!prev || score > prev.score || (score === prev.score && p.entry.name.length < prev.name.length)) {
-      best.set(p.entry.familyKey, { id: p.entry.id, score, name: p.entry.name });
+    if (!prev || m.score > prev.score || (m.score === prev.score && p.entry.name.length < prev.name.length)) {
+      best.set(p.entry.familyKey, { id: p.entry.id, score: m.score, strong: m.strong || (prev?.strong ?? false), name: p.entry.name });
+    } else if (m.strong) {
+      prev.strong = true;
     }
   }
-  // Typo-only matches are for when nothing better exists: drop anything under half the best score.
+  // Weak matches (typos, joined-up letters) are for when nothing better exists: drop those under half
+  // the best score. A name containing every typed word is never dropped.
   const top = Math.max(0, ...[...best.values()].map((b) => b.score));
   return [...best]
-    .filter(([, b]) => b.score >= top / 2)
+    .filter(([, b]) => b.strong || b.score >= top / 2)
     .sort(([, a], [, b]) => b.score - a.score || a.name.length - b.name.length || a.name.localeCompare(b.name))
     .map(([familyKey, { id, score }]) => ({ familyKey, id, score }));
 }
 
-/** How well a name matches, or null when some typed word matches nothing in it. */
-function scoreName(q: string, tokens: string[], p: Prepared): number | null {
+/**
+ * How well a name matches, or null when some typed word matches nothing in it. `strong` means every
+ * typed word appears in the name as a word or the start of one.
+ */
+function scoreName(q: string, tokens: string[], p: Prepared): { score: number; strong: boolean } | null {
   const counted = tokens.filter((t) => !STOP_WORDS.has(t));
   const scored = counted.length ? counted : tokens;
   let sum = 0;
   let failed = false;
+  let strong = true;
   for (const t of tokens) {
     const s = matchWord(t, p.words);
     if (s === 0) {
@@ -77,8 +87,12 @@ function scoreName(q: string, tokens: string[], p: Prepared): number | null {
       failed = true;
       break;
     }
-    if (scored.includes(t)) sum += s;
+    if (scored.includes(t)) {
+      sum += s;
+      if (s < 0.8) strong = false;
+    }
   }
+  if (failed) strong = false;
   let base = failed ? 0 : sum / scored.length;
 
   // Typed without spaces ("mariokart") or with different spacing ("pokemon go" vs "pokémongo").
@@ -99,7 +113,7 @@ function scoreName(q: string, tokens: string[], p: Prepared): number | null {
   else if (p.folded.startsWith(q)) bonus += 0.1;
   // How much of the name the query accounts for: "Bayonetta" beats "Bayonetta 2" for "bayonetta".
   bonus += 0.2 * Math.min(1, scored.length / p.words.length);
-  return base + bonus;
+  return { score: base + bonus, strong };
 }
 
 /** Best match of one typed word against a name's words: exact 1, prefix ~0.8–0.95, substring 0.5, typo 0.6/0.45. */

@@ -101,6 +101,8 @@ export function GameSearch({ defaultValue = "", autoFocus = false }: { defaultVa
           onChange={(e) => {
             setValue(e.target.value);
             setOpen(true);
+            // The highlighted suggestion was for the old text; Enter now searches what's typed.
+            setActive(-1);
           }}
           onFocus={() => setOpen(true)}
           onBlur={close}

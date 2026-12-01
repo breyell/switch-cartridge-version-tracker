@@ -22,6 +22,9 @@ const ENTRIES: SearchEntry[] = [
   e("Smashing the Battle"),
   e("Super Smash Bros. Ultimate"),
   e("Smushi Come Home"),
+  e("Mario Party"),
+  e("Mario Party Superstars"),
+  e("Mario & Luigi: Party Time Brothership"),
 ];
 
 const top = (q: string) => rankFamilies(ENTRIES, q).map((r) => r.familyKey);
@@ -83,4 +86,15 @@ test("a whole word beats a longer word that starts the same", () => {
 test("typo-only matches are dropped when real matches exist", () => {
   expect(top("smash")).not.toContain("smushi come home");
   expect(top("smushi")).toEqual(["smushi come home"]);
+});
+
+test("names with every typed word are never cut, even when one matches the phrase exactly", () => {
+  expect(top("mario party")).toEqual(expect.arrayContaining(["mario party", "mario party superstars", "mario & luigi: party time brothership"]));
+});
+
+test("only the first 10 words of a very long query count", () => {
+  expect(top("the legend of zelda breath of the wild nintendo switch xyzzy")).toEqual(["zelda botw"]);
+  const t0 = performance.now();
+  rankFamilies(ENTRIES, "mario the ".repeat(2000));
+  expect(performance.now() - t0).toBeLessThan(50);
 });
