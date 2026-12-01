@@ -16,19 +16,23 @@ export async function fetchImage(
   let res: Response;
   try {
     res = await fetcher(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000), headers: { "user-agent": "cart-revisions-image-cache" } });
-  } catch {
-    return "error";
+  } catch (e) {
+    return logged(url, String(e));
   }
   // Only 404/410 say "no image here"; a 403 or 429 is a refusal, so we ask again later.
   if (res.status === 404 || res.status === 410) return discard(res, "absent");
-  if (res.status !== 200) return discard(res, "error");
+  if (res.status !== 200) {
+    await discard(res, null);
+    return logged(url, `HTTP ${res.status}`);
+  }
   const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   // Raster formats only: an SVG served from our own origin could run script.
   const magic = MAGIC.get(contentType);
   if (!magic) return discard(res, "absent");
   if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return discard(res, "absent");
   const body = await readCapped(res, maxBytes);
-  if (body === "error" || body === "absent") return body;
+  if (body === "error") return logged(url, "body read failed");
+  if (body === "absent") return body;
   if (body.byteLength === 0 || !magic(new Uint8Array(body, 0, Math.min(body.byteLength, 12)))) return "absent";
   return { body, contentType };
 }
@@ -70,6 +74,12 @@ async function readCapped(res: Response, maxBytes: number): Promise<ArrayBuffer 
     offset += c.byteLength;
   }
   return out.buffer;
+}
+
+/** Record why a download couldn't be judged, so throttling or outages show up in Workers logs. */
+function logged(url: string, reason: string): "error" {
+  console.warn(JSON.stringify({ event: "image_fetch_error", url, reason }));
+  return "error";
 }
 
 async function discard<T>(res: Response, result: T): Promise<T> {
