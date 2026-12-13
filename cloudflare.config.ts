@@ -35,7 +35,9 @@ export default defineConfig(({ mode }) => {
       // Cloudflare Images, to shrink each download to a small WebP before it is stored. Local dev
       // (backfill mode included) uses Miniflare's offline version, which costs nothing.
       IMAGE_TRANSFORMS: bindings.images(),
-      APP_URL: bindings.text(dev ? "http://localhost:5173" : "https://cart-revisions.breyell.workers.dev"),
+      // Under portless (`pnpm dev`) this is the https://*.localhost URL it serves the app at; auth,
+      // passkeys and email links must use the origin the browser is actually on.
+      APP_URL: bindings.text(dev ? (process.env.PORTLESS_URL ?? "http://localhost:5173") : "https://cart-revisions.breyell.workers.dev"),
       // Email stays off in production until a domain is onboarded to Cloudflare Email Sending;
       // then set EMAIL_FROM to an address on it and EMAIL_ENABLED to "true".
       EMAIL_ENABLED: bindings.text(dev ? "true" : "false"),

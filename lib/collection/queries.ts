@@ -6,12 +6,13 @@ import type { Party, Platform } from "@/lib/sheet/types";
 import { imageKeysFor, type VersionImages } from "@/lib/images/queries";
 import { rankFamilies } from "@/lib/search/fuzzy";
 import { loadSearchEntries } from "@/lib/search/index";
+import { matchCartCodeFamilies } from "./finder";
 
 export const PAGE_SIZE = 50;
 
-/** One Browse row: every present version of a game (Switch 1, Switch 2 Edition, + DLC bundles). */
+/** One Browse row: every present version of a game (Switch 2 first, then Switch 1). */
 export interface GameListItem {
-  /** The version the row links to (Switch 1 first). */
+  /** The version the row links to (Switch 2 first). */
   id: number;
   familyKey: string;
   title: string;
@@ -37,7 +38,7 @@ export { groupTitle };
 
 type Version = { id: number; platform: Platform; displayName: string };
 const byVersion = (a: Version & { label: string }, b: Version & { label: string }) =>
-  (a.platform === b.platform ? 0 : a.platform === "switch1" ? -1 : 1) || a.label.localeCompare(b.label) || a.id - b.id;
+  (a.platform === b.platform ? 0 : a.platform === "switch2" ? -1 : 1) || a.label.localeCompare(b.label) || a.id - b.id;
 
 /**
  * Browse/search game groups still on the sheet. A group matches when any of its present versions
@@ -55,7 +56,17 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
     const entries = await loadSearchEntries(db);
     // Only versions passing the other filters may match; none set means every present version.
     const allowed = filters.length > 1 ? new Set((await db.select({ id: game.id }).from(game).where(and(...filters))).map((r) => r.id)) : null;
-    const ranked = rankFamilies(entries, q.text, allowed ? (e) => allowed.has(e.id) : undefined);
+    const [codeRanked, titleRanked] = await Promise.all([
+      matchCartCodeFamilies(db, q.text, allowed),
+      Promise.resolve(rankFamilies(entries, q.text, allowed ? (e) => allowed.has(e.id) : undefined)),
+    ]);
+    const seen = new Set<string>();
+    const ranked: { familyKey: string }[] = [];
+    for (const r of [...codeRanked, ...titleRanked]) {
+      if (seen.has(r.familyKey)) continue;
+      seen.add(r.familyKey);
+      ranked.push(r);
+    }
     const keys = ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => r.familyKey);
     // The name list is cached for a few minutes; a family that has since left the sheet has no rows.
     const games = await familyRows(db, keys);
@@ -165,7 +176,7 @@ export async function getGame(db: Db, id: number): Promise<GameDetail | null> {
 
 export interface GameGroup {
   title: string;
-  /** Every version, including ones that have dropped off the sheet; Switch 1 first. */
+  /** Every version, including ones that have dropped off the sheet; Switch 2 first. */
   versions: (GameDetail & { label: string; images: VersionImages })[];
 }
 
@@ -235,6 +246,52 @@ export async function recentChangesForUser(db: Db, userId: string, limit: number
     .where(follows)
     .orderBy(desc(changeEvent.createdAt), desc(changeEvent.id))
     .limit(limit);
+}
+
+export interface EnrichedChangeItem extends ChangeListItem {
+  boxImage: string | null;
+  versionOnCart: string;
+}
+
+/** Enriches change events with box art and the on-cart version for the Updates feed. */
+export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Promise<EnrichedChangeItem[]> {
+  if (!changes.length) return [];
+  const gameIds = [...new Set(changes.map((c) => c.gameId))];
+  const [images, revRows] = await Promise.all([
+    imageKeysFor(db, gameIds),
+    db
+      .select({
+        gameId: cartRevision.gameId,
+        region: cartRevision.region,
+        revisionNumber: cartRevision.revisionNumber,
+        versionOnCart: cartRevision.versionOnCart,
+      })
+      .from(cartRevision)
+      .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, gameIds))),
+  ]);
+
+  const byKey = new Map<string, typeof revRows>();
+  for (const r of revRows) {
+    if (!r.region) continue;
+    const key = `${r.gameId}|${r.region}`;
+    const list = byKey.get(key);
+    if (list) list.push(r);
+    else byKey.set(key, [r]);
+  }
+
+  const cleanVersion = (v: string) => (v && !["-", "N/A", "???"].includes(v.trim()) ? v.trim() : "");
+
+  return changes.map((c) => {
+    const rows = byKey.get(`${c.gameId}|${c.region}`) ?? [];
+    const exact = c.revisionNumber !== null ? rows.find((r) => r.revisionNumber === c.revisionNumber) : undefined;
+    const fallback = [...rows].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1))[0];
+    const row = exact ?? fallback;
+    return {
+      ...c,
+      boxImage: images.get(c.gameId)?.box ?? null,
+      versionOnCart: row ? cleanVersion(row.versionOnCart) : "",
+    };
+  });
 }
 
 export async function lastSync(db: Db): Promise<{ finishedAt: number; status: string } | null> {

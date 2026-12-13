@@ -7,7 +7,7 @@ import type { RevisionOption } from "@/lib/collection/options";
 
 export function OwnCartForm({ gameId, regions }: { gameId: number; regions: { region: string; options: RevisionOption[] }[] }) {
   const router = useRouter();
-  const [region, setRegion] = useState(regions[0]?.region ?? "");
+  const [region, setRegion] = useState(() => regions.find((r) => r.region === "USA")?.region ?? regions[0]?.region ?? "");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const options = regions.find((r) => r.region === region)?.options ?? [];

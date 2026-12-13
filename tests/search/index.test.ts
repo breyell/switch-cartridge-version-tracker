@@ -25,7 +25,7 @@ test("suggestions find a game despite a typo, with its title and versions", asyn
   await seed(t.db, "Animal Crossing: New Horizons - Nintendo Switch 2 Edition", "animal crossing new horizons", "switch2");
   await seed(t.db, "Astral Chain", "astral chain");
   expect(await suggestGames(t.db, "anmal crosing")).toEqual([
-    { id: s1, title: "Animal Crossing: New Horizons", versions: "Switch · Switch 2 Edition" },
+    { id: s1, title: "Animal Crossing: New Horizons", versions: "Switch 2 Edition · Switch" },
   ]);
 });
 

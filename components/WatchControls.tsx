@@ -41,7 +41,7 @@ export function WatchControls({ gameId, regions, watches }: { gameId: number; re
       >
         <label className="field">
           <span>Region</span>
-          <select className="input" name="region">
+          <select className="input" name="region" defaultValue={regions.includes("USA") ? "USA" : regions[0]}>
             {regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </label>

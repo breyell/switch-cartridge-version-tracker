@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { afterEach, expect, test } from "vitest";
 import { imagesShrinker } from "@/lib/images/shrink";
+import { bindingsOnly } from "../helpers/db";
 
 let mf: Miniflare | undefined;
 afterEach(async () => mf?.dispose());
@@ -14,7 +15,7 @@ const fixture = (name: string, contentType: string) => {
 
 /** Cloudflare Images as Miniflare runs it locally (sharp underneath). */
 async function localImages() {
-  mf = new Miniflare({ modules: true, script: "export default {}", images: { binding: "IMG" } });
+  mf = bindingsOnly({ IMG: { type: "images" } });
   return (await mf.getBindings<{ IMG: ImagesBinding }>()).IMG;
 }
 

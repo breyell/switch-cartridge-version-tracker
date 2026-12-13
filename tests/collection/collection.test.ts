@@ -87,3 +87,14 @@ test("setWatch upserts per game+region and removeWatch is owner-only", async () 
 test("setWatch rejects a region the game doesn't have", async () => {
   await expect(setWatch(t.db, "me", { gameId: switch12, region: "KOR", completeOnly: false })).rejects.toThrow(CollectionError);
 });
+
+test("Switch 2 version of a cart appears above Switch 1 in collection", async () => {
+  const [acSw2] = await t.db
+    .select({ id: game.id })
+    .from(game)
+    .where(eq(game.nameKey, "animal crossing: new horizons - nintendo switch 2 edition"));
+  await addOwnedCart(t.db, "me", { gameId: ac, region: "USA", revision: known(9) });
+  await addOwnedCart(t.db, "me", { gameId: acSw2.id, region: "USA", revision: known(1) });
+  const mine = await getCollection(t.db, "me");
+  expect(mine.map((c) => c.platform)).toEqual(["switch2", "switch1"]);
+});

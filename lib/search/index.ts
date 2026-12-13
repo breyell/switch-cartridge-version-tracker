@@ -32,7 +32,7 @@ export async function suggestGames(db: Db, q: string, limit = 8): Promise<Sugges
     .map((r) => {
       const versions = entries
         .filter((e) => e.familyKey === r.familyKey)
-        .sort((a, b) => (a.platform === b.platform ? 0 : a.platform === "switch1" ? -1 : 1) || a.id - b.id);
+        .sort((a, b) => (a.platform === b.platform ? 0 : a.platform === "switch2" ? -1 : 1) || a.id - b.id);
       return { id: r.id, title: groupTitle(versions.map((v) => v.name)), versions: shortVersions(versions.map((v) => versionLabel(v.platform, v.name))) };
     });
 }

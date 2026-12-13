@@ -5,10 +5,10 @@ import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
 import { CompleteBadge } from "./Badges";
 import { versionHref } from "@/lib/collection/links";
 
-export function ChangeList({ changes, empty }: { changes: ChangeListItem[]; empty: string }) {
-  if (!changes.length) return <p className="text-muted">{empty}</p>;
+export function ChangeList({ changes, empty, borderless = false }: { changes: ChangeListItem[]; empty: string; borderless?: boolean }) {
+  if (!changes.length) return <p className={borderless ? "py-4 text-muted" : "text-muted"}>{empty}</p>;
   return (
-    <ul className="divide-y divide-line border-y border-line">
+    <ul className={`divide-y divide-line${borderless ? "" : " border-y border-line"}`}>
       {changes.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
           <time className="w-28 shrink-0 text-sm text-muted" dateTime={new Date(c.createdAt).toISOString()}>{formatDate(c.createdAt)}</time>

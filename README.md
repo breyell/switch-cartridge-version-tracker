@@ -21,22 +21,25 @@ All revision data comes from the [Nintendo Revised community spreadsheet](https:
 ## Local development
 
 ```bash
+npm install -g portless            # once per machine (or: pnpm add -g portless)
 pnpm install
 cp .dev.vars.example .dev.vars      # local secrets (Turnstile test keys included)
 pnpm db:migrate:local               # re-run after every new migration
-pnpm dev                            # http://localhost:5173
+pnpm dev                            # https://cart-revisions.localhost
 ```
+
+`pnpm dev` runs Vite through [portless](https://github.com/vercel-labs/portless), which serves it at a stable HTTPS `.localhost` name instead of a port number. In a git worktree the name is prefixed with the worktree's name (`https://<worktree>.cart-revisions.localhost`), so several checkouts can run side by side. The first run asks for `sudo` once, to bind port 443, and creates a local certificate authority that it adds to the system trust store, so browsers don't warn. `portless doctor` checks the setup. Tailscale Serve also listening on port 443 is fine: it binds every address, while portless binds only loopback (`127.0.0.1` and `::1`), and macOS sends loopback connections to the more specific socket. If portless's own `sudo` prompt fails because there's no terminal, start the proxy yourself with `sudo portless proxy start --https`. Use `pnpm dev:5173` for a plain `http://localhost:5173` server without portless; Playwright uses that one.
 
 Load real data by running the daily job once:
 
 ```bash
-curl -X POST http://localhost:5173/api/admin/sync -H "x-sync-secret: $(grep SYNC_SECRET .dev.vars | cut -d= -f2)"
+curl -X POST "$(portless get cart-revisions)/api/admin/sync" -H "x-sync-secret: $(grep SYNC_SECRET .dev.vars | cut -d= -f2)"
 ```
 
 Notes:
 
 - Local emails aren't delivered. The dev server log prints each one with paths to its text and HTML files under `.cloudflare/tmp/email/`, which is where you'll find verification and reset links.
-- In development, `APP_URL` is `http://localhost:5173`; it's set per mode in `cloudflare.config.ts`.
+- In development, `APP_URL` is the portless URL (from `PORTLESS_URL`), or `http://localhost:5173` without portless; it's set per mode in `cloudflare.config.ts`. Auth and passkeys only work on the origin `APP_URL` names, so open the app at that URL.
 - If dev picks up stale settings after a `pnpm build`, delete `.cloudflare/output/`.
 - If sign-up returns a 500 error, a migration probably hasn't been applied. Run `pnpm db:migrate:local`.
 

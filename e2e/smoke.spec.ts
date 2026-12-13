@@ -64,7 +64,7 @@ test("search suggests games as you type, forgiving typos", async ({ page }) => {
   await box.fill("animal crosing");
   const suggestion = page.getByRole("option", { name: /Animal Crossing: New Horizons/ });
   await expect(suggestion).toBeVisible();
-  await expect(suggestion).toContainText("Switch · Switch 2 Edition");
+  await expect(suggestion).toContainText("Switch 2 Edition · Switch");
   await box.press("ArrowDown");
   await box.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Animal Crossing: New Horizons");
@@ -84,4 +84,38 @@ test("search suggests games as you type, forgiving typos", async ({ page }) => {
   await page.getByRole("combobox", { name: "Search games" }).press("Enter");
   await expect(page).toHaveURL(/q=zleda/);
   await expect(page.getByRole("link", { name: /The Legend of Zelda/ }).first()).toBeVisible();
+});
+
+test("homepage Quick check stage works on desktop and mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "What’s on your cart?" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Recently reported" })).toBeVisible();
+
+  // Revision guide dialog opens, toggles Switch / Switch 2, and closes.
+  await page.getByRole("button", { name: "Where do I find my revision?" }).click();
+  const dialog = page.getByRole("dialog", { name: "Where to find your revision" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Switch 2 (2 digits)" }).click();
+  await expect(dialog.getByText("last 2 digits")).toBeVisible();
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Autocomplete works in the hero search bar without clipping.
+  const search = page.getByRole("combobox", { name: "Search games" });
+  await search.fill("animal crosing");
+  const option = page.getByRole("option", { name: /Animal Crossing: New Horizons/ });
+  await expect(option).toBeVisible();
+  const box = await option.boundingBox();
+  expect(box && box.height > 20).toBeTruthy();
+
+  // No horizontal overflow on desktop or mobile.
+  const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(desktopOverflow).toBe(false);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "What’s on your cart?" })).toBeVisible();
+  const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(mobileOverflow).toBe(false);
 });

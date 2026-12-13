@@ -1,6 +1,7 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cartRevision, game, ownedCart, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
+import { imageKeysFor } from "@/lib/images/queries";
 import type { Platform } from "@/lib/sheet/types";
 import { type CartStatus, cartStatus } from "./status";
 
@@ -139,7 +140,13 @@ export async function getCollection(db: Db, userId: string): Promise<OwnedCartVi
     .from(ownedCart)
     .innerJoin(game, eq(game.id, ownedCart.gameId))
     .where(eq(ownedCart.userId, userId))
-    .orderBy(asc(sql`lower(${game.displayName})`), asc(ownedCart.region), asc(ownedCart.id));
+    .orderBy(
+      asc(sql`coalesce(nullif(${game.familyKey}, ''), lower(${game.displayName}))`),
+      desc(game.platform),
+      asc(sql`lower(${game.displayName})`),
+      asc(ownedCart.region),
+      asc(ownedCart.id),
+    );
   const regionRows = await regionRowsFor(db, ownedCart, userId);
   return owned.map(({ missingSince, ...o }) => {
     const rows = regionRows.get(`${o.gameId}|${o.region}`) ?? [];
@@ -148,6 +155,55 @@ export async function getCollection(db: Db, userId: string): Promise<OwnedCartVi
       missing: missingSince !== null,
       latestRevision: latest(rows),
       status: cartStatus({ ownedRevision: o.revisionNumber, isKeyCard: o.isKeyCard, gameMissing: missingSince !== null, regionRows: rows }),
+    };
+  });
+}
+
+export interface LedgerCartView extends OwnedCartView {
+  boxImage: string | null;
+  latestVersionOnCart: string;
+  latestCompleteOnCart: boolean;
+}
+
+/** Enriches owned carts with box art and the latest on-cart version for the Collection Ledger table. */
+export async function enrichCollectionForLedger(db: Db, carts: OwnedCartView[]): Promise<LedgerCartView[]> {
+  if (!carts.length) return [];
+  const gameIds = [...new Set(carts.map((c) => c.gameId))];
+  const [images, revRows] = await Promise.all([
+    imageKeysFor(db, gameIds),
+    db
+      .select({
+        gameId: cartRevision.gameId,
+        region: cartRevision.region,
+        revisionNumber: cartRevision.revisionNumber,
+        versionOnCart: cartRevision.versionOnCart,
+        completeOnCart: cartRevision.completeOnCart,
+      })
+      .from(cartRevision)
+      .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, gameIds))),
+  ]);
+
+  const byKey = new Map<string, typeof revRows>();
+  for (const r of revRows) {
+    if (!r.region) continue;
+    const key = `${r.gameId}|${r.region}`;
+    const list = byKey.get(key);
+    if (list) list.push(r);
+    else byKey.set(key, [r]);
+  }
+
+  const cleanVersion = (v: string) => (v && !["-", "N/A", "???"].includes(v.trim()) ? v.trim() : "");
+
+  return carts.map((c) => {
+    const rows = [...(byKey.get(`${c.gameId}|${c.region}`) ?? [])].sort(
+      (a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1),
+    );
+    const top = rows[0];
+    return {
+      ...c,
+      boxImage: images.get(c.gameId)?.box ?? null,
+      latestVersionOnCart: top ? cleanVersion(top.versionOnCart) : "",
+      latestCompleteOnCart: rows.some((r) => r.completeOnCart),
     };
   });
 }
@@ -171,7 +227,12 @@ export async function getWatchlist(db: Db, userId: string): Promise<WatchView[]>
     .from(watch)
     .innerJoin(game, eq(game.id, watch.gameId))
     .where(eq(watch.userId, userId))
-    .orderBy(asc(sql`lower(${game.displayName})`), asc(watch.region));
+    .orderBy(
+      asc(sql`coalesce(nullif(${game.familyKey}, ''), lower(${game.displayName}))`),
+      desc(game.platform),
+      asc(sql`lower(${game.displayName})`),
+      asc(watch.region),
+    );
   const regionRows = await regionRowsFor(db, watch, userId);
   return watches.map((w) => {
     const rows = regionRows.get(`${w.gameId}|${w.region}`) ?? [];
