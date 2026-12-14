@@ -45,6 +45,14 @@ export default async function Changes() {
     }
   }
 
+  // Ensure every shared-element box transition name is unique on this page.
+  const seenBoxIds = new Set<number>();
+  const claimBoxTransition = (gameId: number) => {
+    if (seenBoxIds.has(gameId)) return undefined;
+    seenBoxIds.add(gameId);
+    return `game-box-${gameId}`;
+  };
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-10">
       <div>
@@ -91,6 +99,7 @@ export default async function Changes() {
                             platform={c.platform}
                             title={c.gameName}
                             className="w-14 shrink-0 sm:w-[76px]"
+                            transitionName={claimBoxTransition(c.gameId)}
                           />
                           <span className="min-w-0 flex-1">
                             <b className="block font-display text-[1.12rem] font-extrabold leading-tight tracking-[-0.02em] text-ink group-hover:text-action-text sm:text-[1.2rem]">
@@ -176,7 +185,12 @@ export default async function Changes() {
           ) : (
             <ul className="divide-y divide-line">
               {watches.map((w) => (
-                <WatchRow key={w.id} w={w} boxImage={watchImages.get(w.gameId)?.box ?? null} />
+                <WatchRow
+                  key={w.id}
+                  w={w}
+                  boxImage={watchImages.get(w.gameId)?.box ?? null}
+                  transitionName={claimBoxTransition(w.gameId)}
+                />
               ))}
             </ul>
           )}

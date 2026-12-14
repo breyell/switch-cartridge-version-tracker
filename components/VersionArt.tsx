@@ -1,7 +1,9 @@
+import { ViewTransition } from "react";
 import type { VersionImages } from "@/lib/images/queries";
 import type { Platform } from "@/lib/sheet/types";
 
 type Props = {
+  gameId: number;
   /** The version's full name, drawn on the box placeholder. */
   title: string;
   /** "Nintendo Switch", "Nintendo Switch 2 Edition", … */
@@ -18,25 +20,27 @@ const BOX = { w: 160, h: 256 };
 const CART = { w: 110, h: 165 };
 
 /** Box art and cartridge side by side; a drawn placeholder stands in for any image we don't have. */
-export function VersionArt({ title, label, platform, images, keyCardOnly, eager = false }: Props) {
+export function VersionArt({ gameId, title, label, platform, images, keyCardOnly, eager = false }: Props) {
   return (
     <div className="mt-4 flex items-end gap-4">
       <figure className="w-[120px] sm:w-[160px]">
-        <div className="aspect-[10/16]">
-          {images.box ? (
-            <img
-              src={`/img/${images.box}`}
-              alt={`${title} — ${label} box art`}
-              width={BOX.w}
-              height={BOX.h}
-              loading={eager ? "eager" : "lazy"}
-              decoding="async"
-              className="h-full w-full object-contain object-bottom"
-            />
-          ) : (
-            <BoxPlaceholder title={title} label={label} platform={platform} />
-          )}
-        </div>
+        <ViewTransition name={`game-box-${gameId}`} share="morph-box">
+          <div className="aspect-[10/16]">
+            {images.box ? (
+              <img
+                src={`/img/${images.box}`}
+                alt={`${title} — ${label} box art`}
+                width={BOX.w}
+                height={BOX.h}
+                loading={eager ? "eager" : "lazy"}
+                decoding="async"
+                className="h-full w-full object-contain object-bottom"
+              />
+            ) : (
+              <BoxPlaceholder title={title} label={label} platform={platform} />
+            )}
+          </div>
+        </ViewTransition>
         {!images.box && <figcaption className="mt-1 text-xs text-muted">No image yet</figcaption>}
       </figure>
       <figure className="w-[84px] sm:w-[110px]">

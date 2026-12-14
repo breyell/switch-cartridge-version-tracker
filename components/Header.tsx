@@ -18,7 +18,7 @@ export async function Header() {
       ];
 
   return (
-    <header className="bg-bar text-bar-ink">
+    <header className="site-header bg-bar text-bar-ink">
       <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
         <Link
           href="/"

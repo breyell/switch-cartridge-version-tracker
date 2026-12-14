@@ -170,9 +170,73 @@
   backdrop-filter: blur(4px);
 }
 
+@view-transition {
+  navigation: auto;
+}
+
+.site-header {
+  view-transition-name: site-header;
+}
+
+::view-transition-group(site-header) {
+  z-index: 10;
+}
+
+::view-transition-old(page-content) {
+  animation: vt-fade-out 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-new(page-content) {
+  animation: vt-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-group(.morph-box) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(.morph-box),
+::view-transition-new(.morph-box) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+::view-transition-group(.ledger-row) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes vt-fade-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none !important;
   }
 }

@@ -9,7 +9,15 @@ import type { WatchView } from "@/lib/collection/collection";
 import { versionHref } from "@/lib/collection/links";
 import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
 
-export function WatchRow({ w, boxImage }: { w: WatchView; boxImage: string | null }) {
+export function WatchRow({
+  w,
+  boxImage,
+  transitionName,
+}: {
+  w: WatchView;
+  boxImage: string | null;
+  transitionName?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<unknown>) =>
@@ -29,6 +37,7 @@ export function WatchRow({ w, boxImage }: { w: WatchView; boxImage: string | nul
           platform={w.platform}
           title={w.gameName}
           className="w-9 shrink-0"
+          transitionName={transitionName}
         />
         <span className="min-w-0 flex-1">
           <strong className="block truncate text-[0.94rem] font-bold text-ink group-hover:text-action-text">

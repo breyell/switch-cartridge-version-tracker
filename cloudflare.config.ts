@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
   accountId: "f352fb536ff5675d7842403ecac14aa2",
   worker: defineWorker({
     name: "cart-revisions",
+    domains: ["switchcarts.brendon.codes"],
+    // The old workers.dev address stays up only to redirect to APP_URL (worker/index.ts).
     workersDev: true,
     // Auth and passkeys are bound to APP_URL's hostname, so preview URLs couldn't sign in.
     previewUrls: false,
@@ -37,7 +39,7 @@ export default defineConfig(({ mode }) => {
       IMAGE_TRANSFORMS: bindings.images(),
       // Under portless (`pnpm dev`) this is the https://*.localhost URL it serves the app at; auth,
       // passkeys and email links must use the origin the browser is actually on.
-      APP_URL: bindings.text(dev ? (process.env.PORTLESS_URL ?? "http://localhost:5173") : "https://cart-revisions.breyell.workers.dev"),
+      APP_URL: bindings.text(dev ? (process.env.PORTLESS_URL ?? "http://localhost:5173") : "https://switchcarts.brendon.codes"),
       // Email stays off in production until a domain is onboarded to Cloudflare Email Sending;
       // then set EMAIL_FROM to an address on it and EMAIL_ENABLED to "true".
       EMAIL_ENABLED: bindings.text(dev ? "true" : "false"),

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/Badges";
 import { OwnCartForm } from "@/components/OwnCartForm";
-import { RegionTile } from "@/components/RegionTile";
+import { RegionTable } from "@/components/RegionTable";
 import { VersionArt } from "@/components/VersionArt";
 import { WatchControls } from "@/components/WatchControls";
 import type { OwnedCartView, WatchView } from "@/lib/collection/collection";
@@ -41,7 +41,7 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
         {g.party === "first" ? "Nintendo" : "Third party / indie"}
       </p>
 
-      <VersionArt title={g.displayName} label={g.label} platform={g.platform} images={g.images} keyCardOnly={keyCardOnly} eager={first} />
+      <VersionArt gameId={g.id} title={g.displayName} label={g.label} platform={g.platform} images={g.images} keyCardOnly={keyCardOnly} eager={first} />
 
       {g.missingSince && (
         <p role="status" className="mt-4 rounded-lg bg-newer-bg px-4 py-3">
@@ -83,9 +83,7 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
         </div>
       )}
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {g.regions.map((r) => <RegionTile key={r.region} gameId={g.id} region={r.region} rows={r.rows} platform={g.platform} />)}
-      </div>
+      {g.regions.length > 0 && <RegionTable regions={g.regions} platform={g.platform} caption={`${g.label}: current revisions by region`} />}
 
       {(drm || compat) && (
         <div className="mt-8 max-w-3xl">

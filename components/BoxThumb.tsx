@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import type { Platform } from "@/lib/sheet/types";
 
 export function BoxThumb({
@@ -5,13 +6,15 @@ export function BoxThumb({
   platform,
   title,
   className = "w-10 shrink-0",
+  transitionName,
 }: {
   boxImage: string | null;
   platform: Platform;
   title: string;
   className?: string;
+  transitionName?: string;
 }) {
-  return (
+  const thumb = (
     <div className={className}>
       {boxImage ? (
         <img
@@ -27,6 +30,13 @@ export function BoxThumb({
         <MiniBoxPlaceholder platform={platform} title={title} />
       )}
     </div>
+  );
+
+  if (!transitionName) return thumb;
+  return (
+    <ViewTransition name={transitionName} share="morph-box">
+      {thumb}
+    </ViewTransition>
   );
 }
 

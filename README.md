@@ -52,13 +52,13 @@ pnpm test:e2e    # Playwright with your installed Chrome; needs network (syncs t
 
 ## Production
 
-Live at **https://cart-revisions.breyell.workers.dev**, on the Workers Paid account (ID `f352fb536ff5675d7842403ecac14aa2`, set in `cloudflare.config.ts`):
+Live at **https://switchcarts.brendon.codes**, on the Workers Paid account (ID `f352fb536ff5675d7842403ecac14aa2`, set in `cloudflare.config.ts`):
 
 - **R2:** `cart-revisions-images` (box and cartridge images).
 - **Images:** binding `IMAGE_TRANSFORMS`, which shrinks new images. Local dev, backfill mode included, uses Miniflare's offline version.
 - **D1:** `cart-revisions` (`698b48e3-3dfe-4838-9392-4480b9ddfde4`); migrations go through `pnpm db:migrate:remote`.
 - **Cron:** `0 6 * * *` UTC.
-- **Turnstile:** widget "Cart Revisions" for the workers.dev hostname; its site key is in the config.
+- **Turnstile:** widget "Cart Revisions" for the switchcarts.brendon.codes hostname; its site key is in the config.
 - **Secrets:** `BETTER_AUTH_SECRET`, `UNSUBSCRIBE_SECRET`, `SYNC_SECRET`, `TURNSTILE_SECRET_KEY`. Change one with `npx cf workers secrets update <NAME>`.
 - **Email is off** (`EMAIL_ENABLED = "false"` in production). There's no sending domain yet, so verification, password resets and alerts are paused, and the site says so. Passkeys need a verified email, so they're unavailable until email is on. The daily sync still runs and records changes.
 
@@ -73,14 +73,14 @@ pnpm run deploy                       # builds and deploys (use `pnpm run deploy
 Run the daily job by hand (for example after a deploy) with:
 
 ```bash
-curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/sync -H "x-sync-secret: <SYNC_SECRET>"
+curl -X POST https://switchcarts.brendon.codes/api/admin/sync -H "x-sync-secret: <SYNC_SECRET>"
 ```
 
 Images arrive with the daily job, 150 versions at a time. To push a batch through now (`?limit=N` for a smaller one), or to remove a wrong image so the placeholder shows from then on:
 
 ```bash
-curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/images -H "x-sync-secret: <SYNC_SECRET>"
-curl -X POST https://cart-revisions.breyell.workers.dev/api/admin/images/block -H "x-sync-secret: <SYNC_SECRET>" \
+curl -X POST https://switchcarts.brendon.codes/api/admin/images -H "x-sync-secret: <SYNC_SECRET>"
+curl -X POST https://switchcarts.brendon.codes/api/admin/images/block -H "x-sync-secret: <SYNC_SECRET>" \
   -H "content-type: application/json" -d '{"gameId": 123, "kind": "box"}'   # kind: box or cart
 ```
 
@@ -91,16 +91,19 @@ pnpm exec vite dev --port 5174 --mode backfill    # local server bound to the pr
 curl -X POST localhost:5174/api/admin/images -H "x-sync-secret: <SYNC_SECRET from .dev.vars>"   # repeat until "versions": 0
 ```
 
-### Turning on email (and moving to your own domain)
+### Turning on email
 
-1. Pick a domain or subdomain on the account, for example `carts.retrohardwaretracker.com`, and add it to the Worker with `domains: ["carts.retrohardwaretracker.com"]` in `cloudflare.config.ts`.
-2. Set up that domain in Cloudflare Email Sending (dashboard → Email Service, or `npx wrangler email sending enable <domain>`).
-3. In `cloudflare.config.ts`, set:
-   - `APP_URL` to the new `https://…` address. Passkeys are tied to this hostname, so ones added on the old address won't work on the new one.
-   - `EMAIL_FROM` to an address on that domain.
-   - `EMAIL_ENABLED` to `"true"`.
-4. Add the new hostname to the Turnstile widget's domains (dashboard → Turnstile).
-5. Run `pnpm run deploy`.
+1. Set up a domain in Cloudflare Email Sending (dashboard → Email Service, or `npx wrangler email sending enable <domain>`).
+2. In `cloudflare.config.ts`, set `EMAIL_FROM` to an address on that domain and `EMAIL_ENABLED` to `"true"`.
+3. Run `pnpm run deploy`.
+
+### Moving to another domain
+
+The site runs on `switchcarts.brendon.codes`, set by `domains` in `cloudflare.config.ts`; the old `workers.dev` address only redirects there (`worker/index.ts`). To move again:
+
+1. Put the new hostname in `domains` and in `APP_URL`. Passkeys and sign-in cookies are tied to this hostname, so passkeys added on the old address won't work on the new one, and everyone signs in again.
+2. Add the new hostname to the Turnstile widget's domains (dashboard → Turnstile, or `npx cf turnstile widgets update`).
+3. Run `pnpm run deploy`.
 
 When email turns on, digests also cover changes from the previous 7 days that are newer than people's carts.
 

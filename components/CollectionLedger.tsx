@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, startTransition, useMemo, useState, useTransition, ViewTransition } from "react";
 import { BoxThumb } from "@/components/BoxThumb";
 import { CheckIcon, UpIcon } from "@/components/StatusIcons";
 import {
@@ -32,8 +32,8 @@ const STATUS_META: Record<
   CartStatus,
   { label: string; rank: number; tone: "warn" | "good" | "muted" | "danger"; icon: "up" | "check" | "none" }
 > = {
-  newer_available: { label: "Newer revision available", rank: 0, tone: "warn", icon: "up" },
-  complete_available: { label: "Complete-on-cart revision available", rank: 1, tone: "good", icon: "up" },
+  complete_available: { label: "Complete-on-cart revision available", rank: 0, tone: "good", icon: "up" },
+  newer_available: { label: "Newer revision available", rank: 1, tone: "warn", icon: "up" },
   not_found: { label: "Not found in sheet", rank: 2, tone: "danger", icon: "none" },
   unknown_revision: { label: "Revision unknown", rank: 3, tone: "muted", icon: "none" },
   key_card: { label: "Game-key card", rank: 4, tone: "muted", icon: "none" },
@@ -63,12 +63,12 @@ function formatLatest(cart: LedgerCartView): string {
 
 export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
   const [platform, setPlatform] = useState<PlatformFilter>("all");
-  const [sortBy, setSortBy] = useState<SortKey | null>(null);
+  // Carts that need attention (a better revision is out) come first.
+  const [sortBy, setSortBy] = useState<SortKey>("status");
   const [asc, setAsc] = useState(true);
 
   const visible = useMemo(() => {
     const filtered = platform === "all" ? carts : carts.filter((c) => c.platform === platform);
-    if (!sortBy) return filtered;
     const dir = asc ? 1 : -1;
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
@@ -89,13 +89,28 @@ export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
   }, [carts, platform, sortBy, asc]);
 
   function toggleSort(key: SortKey) {
-    if (sortBy === key) {
-      setAsc((prev) => !prev);
-    } else {
-      setSortBy(key);
-      setAsc(true);
-    }
+    startTransition(() => {
+      if (sortBy === key) {
+        setAsc((prev) => !prev);
+      } else {
+        setSortBy(key);
+        setAsc(true);
+      }
+    });
   }
+
+  function changePlatform(next: PlatformFilter) {
+    startTransition(() => {
+      setPlatform(next);
+    });
+  }
+
+  const seenGameIds = new Set<number>();
+  const claimBoxTransition = (gameId: number) => {
+    if (seenGameIds.has(gameId)) return undefined;
+    seenGameIds.add(gameId);
+    return `game-box-${gameId}`;
+  };
 
   return (
     <section className="mt-6">
@@ -116,7 +131,7 @@ export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
                 key={p.value}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setPlatform(p.value)}
+                onClick={() => changePlatform(p.value)}
                 className={`cursor-pointer rounded-full px-4 py-1.5 text-[0.88rem] font-bold whitespace-nowrap transition-colors ${
                   active
                     ? "bg-action text-action-ink"
@@ -163,7 +178,7 @@ export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
             </thead>
             <tbody>
               {visible.map((cart) => (
-                <LedgerRow key={cart.id} cart={cart} />
+                <LedgerRow key={cart.id} cart={cart} boxTransitionName={claimBoxTransition(cart.gameId)} />
               ))}
             </tbody>
           </table>
@@ -173,7 +188,7 @@ export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
   );
 }
 
-function LedgerRow({ cart }: { cart: LedgerCartView }) {
+function LedgerRow({ cart, boxTransitionName }: { cart: LedgerCartView; boxTransitionName?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit" | "relink">("view");
   const [options, setOptions] = useState<RevisionOption[] | null>(null);
@@ -208,15 +223,17 @@ function LedgerRow({ cart }: { cart: LedgerCartView }) {
 
   return (
     <Fragment>
-      <tr className="border-t border-line align-middle transition-colors hover:bg-action-soft/45">
-        <td className="py-3 pr-2.5 pl-4 sm:pr-3 sm:pl-5">
-          <div className="flex items-center gap-3">
-            <BoxThumb
-              boxImage={cart.boxImage}
-              platform={cart.platform}
-              title={cart.gameName}
-              className="hidden w-9 shrink-0 min-[490px]:block"
-            />
+      <ViewTransition name={`cart-row-${cart.id}`} default="ledger-row">
+        <tr className="border-t border-line align-middle transition-colors hover:bg-action-soft/45">
+          <td className="py-3 pr-2.5 pl-4 sm:pr-3 sm:pl-5">
+            <div className="flex items-center gap-3">
+              <BoxThumb
+                boxImage={cart.boxImage}
+                platform={cart.platform}
+                title={cart.gameName}
+                className="hidden w-9 shrink-0 min-[490px]:block"
+                transitionName={boxTransitionName}
+              />
             <div className="min-w-0">
               <Link
                 href={versionHref(cart.gameId)}
@@ -294,6 +311,7 @@ function LedgerRow({ cart }: { cart: LedgerCartView }) {
           </div>
         </td>
       </tr>
+      </ViewTransition>
 
       {(mode !== "view" || error) && (
         <tr className="border-t border-line/60 bg-paper/60">

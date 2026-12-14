@@ -188,6 +188,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
                     platform={g.primaryPlatform}
                     title={g.title}
                     className="w-10 shrink-0 sm:w-11"
+                    transitionName={`game-box-${g.primaryId}`}
                   />
 
                   <span className="min-w-0 flex-1">

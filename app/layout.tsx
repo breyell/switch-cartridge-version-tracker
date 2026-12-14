@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ViewTransition } from "react";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SITE_NAME } from "@/lib/auth/auth";
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Skip to content
         </a>
         <Header />
-        <div id="main" className="flex-1">{children}</div>
+        <ViewTransition name="page-content">
+          <div id="main" className="flex-1">{children}</div>
+        </ViewTransition>
         <Footer />
       </body>
     </html>
