@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { BackToBrowse } from "@/components/BrowseReturn";
 import { VersionSection } from "@/components/VersionSection";
 import { getSession } from "@/lib/auth/session";
+import { firstParam } from "@/lib/collection/browse-params";
 import { getCollection, getWatchlist } from "@/lib/collection/collection";
 import { getGroup, lastSync } from "@/lib/collection/queries";
 import { getDb } from "@/lib/db/client";
 import { emailEnabled } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ region?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ region?: string | string[] }> };
 
 async function load(id: string) {
   const n = Number(id);
@@ -28,7 +29,8 @@ export async function generateMetadata({ params }: Pick<Props, "params">) {
  */
 export default async function GamePage({ params, searchParams }: Props) {
   const db = getDb();
-  const [{ id }, { region: regionParam }] = await Promise.all([params, searchParams]);
+  const [{ id }, { region: regionRaw }] = await Promise.all([params, searchParams]);
+  const regionParam = firstParam(regionRaw);
   const group = await load(id);
   if (!group) notFound();
   const [synced, session] = await Promise.all([lastSync(db), getSession()]);

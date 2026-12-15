@@ -2,10 +2,22 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { removeWatchAction, setWatchAction } from "@/lib/collection/actions";
+import { initialRegion } from "@/lib/collection/initial-region";
 
 type Watch = { id: number; region: string; completeOnly: boolean };
 
-export function WatchControls({ gameId, regions, watches }: { gameId: number; regions: string[]; watches: Watch[] }) {
+export function WatchControls({
+  gameId,
+  regions,
+  watches,
+  defaultRegion,
+}: {
+  gameId: number;
+  regions: string[];
+  watches: Watch[];
+  /** The region the page is showing; the form starts on it. */
+  defaultRegion?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +53,7 @@ export function WatchControls({ gameId, regions, watches }: { gameId: number; re
       >
         <label className="field">
           <span>Region</span>
-          <select className="input" name="region" defaultValue={regions.includes("USA") ? "USA" : regions[0]}>
+          <select className="input" name="region" defaultValue={initialRegion(regions, defaultRegion)}>
             {regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </label>

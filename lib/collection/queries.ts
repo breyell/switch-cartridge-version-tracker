@@ -20,6 +20,8 @@ export interface GameListItem {
   regions: string[];
   hasComplete: boolean;
   keyCards: "none" | "some" | "all";
+  /** For a cart-code search: the version and region whose code matched, so the row shows that print. */
+  match?: { gameId: number; region: string | null; cartCode: string };
 }
 
 export interface SearchQuery {
@@ -29,10 +31,20 @@ export interface SearchQuery {
   region?: string;
   hasComplete?: boolean;
   page: number;
+  /** Rows per page; Browse uses PAGE_SIZE, the search box's suggestions fewer. */
+  pageSize?: number;
 }
 
 const currentRowExists = (extra: SQL) =>
   sql`exists (select 1 from ${cartRevision} where ${cartRevision.gameId} = ${game.id} and ${cartRevision.isCurrent} = 1 and ${extra})`;
+
+/** The condition one current row must meet for the region and complete-on-cart filters, if any. */
+function currentRowFilter(q: { region?: string; hasComplete?: boolean }): SQL | null {
+  const parts: SQL[] = [];
+  if (q.region) parts.push(sql`${cartRevision.region} = ${q.region}`);
+  if (q.hasComplete) parts.push(sql`${cartRevision.completeOnCart} = 1 and ${cartRevision.isKeyCard} = 0`);
+  return parts.length ? sql.join(parts, sql` and `) : null;
+}
 
 export { groupTitle };
 
@@ -49,15 +61,17 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
   const filters: SQL[] = [isNull(game.missingSince)];
   if (q.platform) filters.push(eq(game.platform, q.platform));
   if (q.party) filters.push(eq(game.party, q.party));
-  if (q.region) filters.push(currentRowExists(sql`${cartRevision.region} = ${q.region}`));
-  if (q.hasComplete) filters.push(currentRowExists(sql`${cartRevision.completeOnCart} = 1`));
+  // Region and complete-on-cart describe one print: both must hold for the same current row.
+  const rowFilter = currentRowFilter(q);
+  if (rowFilter) filters.push(currentRowExists(rowFilter));
   const page = Math.max(1, Math.floor(q.page) || 1);
+  const size = Math.max(1, Math.floor(q.pageSize ?? PAGE_SIZE));
   if (q.text?.trim()) {
     const entries = await loadSearchEntries(db);
     // Only versions passing the other filters may match; none set means every present version.
     const allowed = filters.length > 1 ? new Set((await db.select({ id: game.id }).from(game).where(and(...filters))).map((r) => r.id)) : null;
     const [codeRanked, titleRanked] = await Promise.all([
-      matchCartCodeFamilies(db, q.text, allowed),
+      matchCartCodeFamilies(db, q.text, allowed, { region: q.region, hasComplete: q.hasComplete }),
       Promise.resolve(rankFamilies(entries, q.text, allowed ? (e) => allowed.has(e.id) : undefined)),
     ]);
     const seen = new Set<string>();
@@ -67,9 +81,13 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
       seen.add(r.familyKey);
       ranked.push(r);
     }
-    const keys = ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => r.familyKey);
+    const keys = ranked.slice((page - 1) * size, page * size).map((r) => r.familyKey);
     // The name list is cached for a few minutes; a family that has since left the sheet has no rows.
-    const games = await familyRows(db, keys);
+    const matches = new Map(codeRanked.map((m) => [m.familyKey, { gameId: m.id, region: m.region, cartCode: m.cartCode }]));
+    const games = (await familyRows(db, keys)).map((g) => {
+      const match = matches.get(g.familyKey);
+      return match ? { ...g, match } : g;
+    });
     return { total: ranked.length - (keys.length - games.length), games };
   }
   const where = and(...filters);
@@ -81,8 +99,8 @@ export async function searchGames(db: Db, q: SearchQuery): Promise<{ games: Game
       .from(game)
       .where(where)
       .orderBy(asc(game.familyKey))
-      .limit(PAGE_SIZE)
-      .offset((page - 1) * PAGE_SIZE)
+      .limit(size)
+      .offset((page - 1) * size)
   ).map((r) => r.k);
   return { total, games: await familyRows(db, keys) };
 }
@@ -283,9 +301,9 @@ export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Pro
 
   return changes.map((c) => {
     const rows = byKey.get(`${c.gameId}|${c.region}`) ?? [];
-    const exact = c.revisionNumber !== null ? rows.find((r) => r.revisionNumber === c.revisionNumber) : undefined;
-    const fallback = [...rows].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1))[0];
-    const row = exact ?? fallback;
+    // Only the reported print's own row says what's on that cart. Without one (the revision has since
+    // been superseded, or wasn't recorded), show nothing rather than a newer print's version.
+    const row = c.revisionNumber !== null ? rows.find((r) => r.revisionNumber === c.revisionNumber) : undefined;
     return {
       ...c,
       boxImage: images.get(c.gameId)?.box ?? null,

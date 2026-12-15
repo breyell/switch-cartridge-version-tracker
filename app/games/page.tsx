@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CompleteBadge, KeyCardTag } from "@/components/Badges";
 import { BoxThumb } from "@/components/BoxThumb";
 import { BrowseFilters } from "@/components/BrowseFilters";
@@ -6,15 +7,18 @@ import { RememberBrowse } from "@/components/BrowseReturn";
 import { GameSearch } from "@/components/GameSearch";
 import { HeroCartFan } from "@/components/HeroCartFan";
 import { ChevronRightIcon } from "@/components/StatusIcons";
+import { clampPage, parseBrowseParams, type RawParam } from "@/lib/collection/browse-params";
 import { enrichBrowseGames, getShowcaseCarts } from "@/lib/collection/finder";
 import { PAGE_SIZE, searchGames } from "@/lib/collection/queries";
+import { browseRowHref } from "@/lib/collection/links";
 import { getDb } from "@/lib/db/client";
 import { shortVersions } from "@/lib/sheet/family";
-import type { Party, Platform } from "@/lib/sheet/types";
+import type { Platform } from "@/lib/sheet/types";
 
 export const metadata = { title: "Browse games" };
 
 type Params = { q?: string; platform?: string; party?: string; region?: string; complete?: string; page?: string };
+type RawParams = Partial<Record<keyof Params, RawParam>>;
 
 const REGIONS = ["USA", "EUR", "JPN", "ASIA", "CHT", "KOR", "AUS"];
 
@@ -24,22 +28,21 @@ const PLATFORMS: { value: Platform | undefined; label: string }[] = [
   { value: "switch2", label: "Switch 2" },
 ];
 
-export default async function Browse({ searchParams }: { searchParams: Promise<Params> }) {
-  const p = await searchParams;
-  const platform = p.platform === "switch1" || p.platform === "switch2" ? (p.platform as Platform) : undefined;
-  const party = p.party === "first" || p.party === "third" ? (p.party as Party) : undefined;
-  const regionParam = p.region === undefined ? "USA" : p.region;
-  const region = regionParam === "all" || regionParam === "" ? undefined : regionParam;
-  const complete = p.complete === "1";
-  const page = Math.max(1, Number(p.page) || 1);
+export default async function Browse({ searchParams }: { searchParams: Promise<RawParams> }) {
+  const raw = await searchParams;
+  // Repeated keys (?q=a&q=b) arrive as arrays; junk pages and regions fall back to defaults.
+  const p = parseBrowseParams((k) => raw[k as keyof Params]);
+  const { platform, party, region, regionParam, defaultRegion, complete } = p;
+  // The region as written into links: left out when it's the default.
+  const regionLink = regionParam === defaultRegion ? undefined : regionParam;
 
   const db = getDb();
   const [{ games: rawGames, total }, showcaseCarts] = await Promise.all([
-    searchGames(db, { text: p.q, platform, party, region, hasComplete: complete, page }),
+    searchGames(db, { text: p.q, platform, party, region, hasComplete: complete, page: p.page }),
     getShowcaseCarts(db, 3),
   ]);
-  const games = await enrichBrowseGames(db, rawGames, { platform, region });
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = clampPage(p.page, total, PAGE_SIZE);
 
   const buildHref = (overrides: Partial<Record<keyof Params, string | undefined>>) => {
     const next = new URLSearchParams();
@@ -47,7 +50,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
       q: p.q,
       platform: platform,
       party: party,
-      region: regionParam === "USA" ? undefined : regionParam || "all",
+      region: regionLink,
       complete: complete ? "1" : undefined,
       page: page > 1 ? String(page) : undefined,
       ...overrides,
@@ -59,14 +62,15 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
     return `/games${qs ? `?${qs}` : ""}`;
   };
 
+  // Past the last page (e.g. a stale link after the filters narrowed): go to the last real page.
+  if (page !== p.page) redirect(buildHref({}));
+  const games = await enrichBrowseGames(db, rawGames, { platform, region, hasComplete: complete });
+
   const hasQuery = Boolean(p.q?.trim());
-  const activeFilters = [platform, party, complete, regionParam !== "USA"].filter(Boolean).length;
+  const activeFilters = [platform, party, complete, regionParam !== defaultRegion].filter(Boolean).length;
   const resetHref = activeFilters
     ? buildHref({ platform: undefined, party: undefined, region: undefined, complete: undefined, page: undefined })
     : null;
-  // The game page opens on the edition and region this row describes.
-  const gameHref = (g: (typeof games)[number]) =>
-    `/games/${g.primaryId}${g.shownRegion ? `?region=${encodeURIComponent(g.shownRegion)}` : ""}`;
   const resultHeading = hasQuery
     ? `${total.toLocaleString()} ${total === 1 ? "match" : "matches"}`
     : "Browse games";
@@ -90,7 +94,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
               hiddenFields={{
                 platform,
                 party,
-                region: regionParam === "USA" ? undefined : regionParam || "all",
+                region: regionLink,
                 complete: complete ? "1" : undefined,
               }}
             />
@@ -178,7 +182,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
             {games.map((g) => (
               <li key={g.id}>
                 <Link
-                  href={gameHref(g)}
+                  href={browseRowHref(g)}
                   // Phones: badges drop under the title so it keeps the row's width. From sm: one line.
                   className="group grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2 px-4 py-3.5 text-left leading-snug no-underline transition-colors hover:bg-action-soft sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4 sm:px-5"
                 >

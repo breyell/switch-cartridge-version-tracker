@@ -2,9 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { versionHref } from "@/lib/collection/links";
-
-type Suggestion = { id: number; title: string; versions: string };
+import type { Suggestion } from "@/lib/collection/suggest";
 
 /**
  * Search box with suggestions as you type (forgiving of typos; see lib/search/fuzzy.ts). It is
@@ -32,6 +30,10 @@ export function GameSearch({
   const [active, setActive] = useState(-1);
 
   const q = value.trim();
+  // Suggestions apply the same filters the form submits, so each is one of the results Search shows.
+  const filterQuery = new URLSearchParams(
+    Object.entries(hiddenFields ?? {}).filter((e): e is [string, string] => Boolean(e[1])),
+  ).toString();
   const showing = open && q.length >= 2 && items.length > 0;
   // The suggestions plus a last "See all results" row.
   const count = items.length + 1;
@@ -54,7 +56,9 @@ export function GameSearch({
       const controller = new AbortController();
       request.current = controller;
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}${filterQuery ? `&${filterQuery}` : ""}`, {
+          signal: controller.signal,
+        });
         if (res.ok) {
           setItems(await res.json());
           setActive(-1);
@@ -64,7 +68,7 @@ export function GameSearch({
       }
     }, 120);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, filterQuery]);
 
   function close() {
     setOpen(false);
@@ -73,7 +77,7 @@ export function GameSearch({
 
   function choose(index: number) {
     close();
-    if (index < items.length) router.push(versionHref(items[index].id));
+    if (index < items.length) router.push(items[index].href);
     else formRef.current?.requestSubmit();
   }
 
@@ -181,7 +185,7 @@ export function GameSearch({
         >
           {items.map((s, i) => (
             <li
-              key={s.id}
+              key={s.href}
               id={optionId(i)}
               role="option"
               aria-selected={i === active}
@@ -192,7 +196,11 @@ export function GameSearch({
               className={`cursor-pointer px-4 py-2 ${i === active ? "bg-action-soft text-action-text" : ""}`}
             >
               <span className="block font-semibold">{s.title}</span>
-              <span className="block text-sm text-muted">{s.versions}</span>
+              <span className="block text-sm text-muted">
+                {s.versions}
+                {s.region && <> · {s.region}</>}
+                {s.cartCode && <> · <span className="code">{s.cartCode}</span></>}
+              </span>
             </li>
           ))}
           <li

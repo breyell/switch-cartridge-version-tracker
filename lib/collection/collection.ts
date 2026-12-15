@@ -178,6 +178,7 @@ export async function enrichCollectionForLedger(db: Db, carts: OwnedCartView[]):
         revisionNumber: cartRevision.revisionNumber,
         versionOnCart: cartRevision.versionOnCart,
         completeOnCart: cartRevision.completeOnCart,
+        isKeyCard: cartRevision.isKeyCard,
       })
       .from(cartRevision)
       .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, gameIds))),
@@ -199,11 +200,13 @@ export async function enrichCollectionForLedger(db: Db, carts: OwnedCartView[]):
       (a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1),
     );
     const top = rows[0];
+    // Only the newest print counts: an older complete print doesn't make the latest one complete.
+    const latestRows = top ? rows.filter((r) => r.revisionNumber === top.revisionNumber) : [];
     return {
       ...c,
       boxImage: images.get(c.gameId)?.box ?? null,
       latestVersionOnCart: top ? cleanVersion(top.versionOnCart) : "",
-      latestCompleteOnCart: rows.some((r) => r.completeOnCart),
+      latestCompleteOnCart: latestRows.some((r) => r.completeOnCart && !r.isKeyCard),
     };
   });
 }

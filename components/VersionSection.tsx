@@ -87,7 +87,13 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
             )}
             {listed ? (
               <div className="mt-3">
-                <OwnCartForm gameId={g.id} regions={regionCodes.map((region) => ({ region, options: revisionOptions(g, region) }))} />
+                {/* Keyed by region: moving to another ?region= on the same page resets the choice to it. */}
+                <OwnCartForm
+                  key={shownRegion}
+                  gameId={g.id}
+                  defaultRegion={shownRegion}
+                  regions={regionCodes.map((region) => ({ region, options: revisionOptions(g, region) }))}
+                />
               </div>
             ) : (
               <p className="mt-3 text-sm">Re-link these carts to the game’s new name from <Link href="/collection" className="font-semibold text-action-text no-underline hover:underline">My carts</Link>.</p>
@@ -101,7 +107,7 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
                   ? "Don’t own it yet? Get an email when a new revision appears."
                   : "Don’t own it yet? New revisions will show on your Recent changes watchlist. Email alerts are coming soon."}
               </p>
-              <div className="mt-3"><WatchControls gameId={g.id} regions={regionCodes} watches={watching} /></div>
+              <div className="mt-3"><WatchControls key={shownRegion} gameId={g.id} defaultRegion={shownRegion} regions={regionCodes} watches={watching} /></div>
             </div>
           )}
         </div>

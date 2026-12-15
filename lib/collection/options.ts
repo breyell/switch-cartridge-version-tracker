@@ -43,7 +43,9 @@ export function revisionOptions(game: GameForOptions, region: string): RevisionO
 export function parseRevisionChoice(value: string): RevisionChoice | null {
   if (value === "unknown") return { kind: "unknown" };
   if (value === "key_card") return { kind: "key_card" };
-  const m = /^known:(\d{1,4}):([A-Za-z0-9 ]{0,12})$/.exec(value);
+  // Print codes are copied from the sheet as written, punctuation included ("59G", "- 51B", "/  00 5X6"):
+  // any printable ASCII, capped. They're stored and shown as text, never interpreted.
+  const m = /^known:(\d{1,4}):([\x20-\x7E]{0,16})$/.exec(value);
   if (!m) return null;
   return { kind: "known", number: Number(m[1]), extra: m[2] };
 }

@@ -54,3 +54,15 @@ test("currentRevisionChoice preselects what the user already owns", () => {
   expect(currentRevisionChoice({ isKeyCard: false, revisionNumber: null, revisionExtra: "" })).toBe("unknown");
   expect(currentRevisionChoice({ isKeyCard: false, revisionNumber: 5, revisionExtra: "59G" })).toBe("known:5:59G");
 });
+
+test("parseRevisionChoice accepts the sheet's punctuated print codes", () => {
+  // Fatal Frame: Mask of the Lunar Eclipse (ASIA) and Urban Myth Dissolution Center (JPN).
+  expect(parseRevisionChoice("known:0:/  00 5X6")).toEqual({ kind: "known", number: 0, extra: "/  00 5X6" });
+  expect(parseRevisionChoice("known:0:- 51B")).toEqual({ kind: "known", number: 0, extra: "- 51B" });
+  // Every option revisionOptions offers must parse back to the same choice.
+  for (const extra of ["/  00 5X6", "- 51B", "59G", ""]) {
+    const [opt] = revisionOptions({ platform: "switch1", regions: [{ region: "JPN", rows: [rev(0, extra, true, "JPN")] }], past: [] }, "JPN");
+    expect(parseRevisionChoice(opt.value)).toEqual({ kind: "known", number: 0, extra });
+  }
+  for (const bad of ["known:0:\n", "known:0:\u0000", "known:0:" + "/".repeat(17)]) expect(parseRevisionChoice(bad)).toBeNull();
+});

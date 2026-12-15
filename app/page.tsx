@@ -35,7 +35,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   ]);
 
   const alerts = emailEnabled();
-  const behind = carts.filter((c) => c.status === "newer_available" || c.status === "complete_available").length;
 
   return (
     <main className="w-full">
@@ -74,7 +73,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5">
               <div>
                 <h2 className="font-display text-xl font-extrabold tracking-[-0.025em]">
-                  {collectionSummary(behind, carts.length)}
+                  {collectionSummary(carts)}
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
                   {carts.length > 0

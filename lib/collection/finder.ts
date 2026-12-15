@@ -350,14 +350,26 @@ export async function getShowcaseCarts(db: Db, limit = 3): Promise<ShowcaseCart[
   return results;
 }
 
-/** Matching family keys for a cartridge code query (e.g. "ACBAA", "LA-H-AYL8A-USA", "LB-AAACA"), best match first. */
+/**
+ * Matching family keys for a cartridge code query (e.g. "ACBAA", "LA-H-AYL8A-USA", "LB-AAACA"), best
+ * match first, with the version and region whose code matched. With `region` or `hasComplete`, only
+ * a current row in that region (and complete on the cart) can match, as Browse's filters require.
+ */
 export async function matchCartCodeFamilies(
   db: Db,
   query: string,
   allowedIds?: Set<number> | null,
-): Promise<{ familyKey: string; id: number; score: number }[]> {
+  rowFilter: { region?: string; hasComplete?: boolean } = {},
+): Promise<{ familyKey: string; id: number; region: string | null; cartCode: string; score: number }[]> {
   const compactQuery = query.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (compactQuery.length < 4) return [];
+  const binds: unknown[] = [`%${compactQuery}%`];
+  let extra = "";
+  if (rowFilter.region) {
+    binds.push(rowFilter.region);
+    extra += ` AND cr.region = ?${binds.length}`;
+  }
+  if (rowFilter.hasComplete) extra += " AND cr.complete_on_cart = 1 AND cr.is_key_card = 0";
   const { results } = await db.$client
     .prepare(
       `SELECT cr.game_id AS gameId, g.family_key AS familyKey, cr.region AS region, cr.cart_code AS cartCode
@@ -367,13 +379,13 @@ export async function matchCartCodeFamilies(
          AND g.missing_since IS NULL
          AND cr.cart_code != ''
          AND cr.cart_code != '???'
-         AND replace(replace(upper(cr.cart_code), '-', ''), ' ', '') LIKE ?1
-       LIMIT 100`,
+         AND replace(replace(upper(cr.cart_code), '-', ''), ' ', '') LIKE ?1${extra}
+       LIMIT 200`,
     )
-    .bind(`%${compactQuery}%`)
+    .bind(...binds)
     .all<{ gameId: number; familyKey: string; region: string | null; cartCode: string }>();
 
-  const best = new Map<string, { id: number; region?: string; score: number }>();
+  const best = new Map<string, { id: number; region: string | null; cartCode: string; score: number }>();
   for (const row of results) {
     if (allowedIds && !allowedIds.has(row.gameId)) continue;
     const score = scoreCartCodeMatch(row.cartCode, compactQuery);
@@ -381,12 +393,12 @@ export async function matchCartCodeFamilies(
     const prev = best.get(row.familyKey);
     const betterRegion = prev && score === prev.score && regionRank(row.region) < regionRank(prev.region);
     if (!prev || score > prev.score || betterRegion) {
-      best.set(row.familyKey, { id: row.gameId, region: row.region ?? undefined, score });
+      best.set(row.familyKey, { id: row.gameId, region: row.region, cartCode: row.cartCode, score });
     }
   }
   return [...best.entries()]
     .sort(([, a], [, b]) => b.score - a.score)
-    .map(([familyKey, { id, score }]) => ({ familyKey, id, score }));
+    .map(([familyKey, m]) => ({ familyKey, ...m }));
 }
 
 export interface BrowseFinderRow extends GameListItem {
@@ -403,11 +415,15 @@ export interface BrowseFinderRow extends GameListItem {
   shownKeyCards: "none" | "some" | "all";
 }
 
-/** Enriches Browse page rows with box art, representative cart code, and formatted latest revision. */
+/**
+ * Enriches Browse page rows with box art, representative cart code, and formatted latest revision.
+ * Each row describes one edition in one region: the one whose cart code matched a code search, else
+ * the first edition with a current row passing the region and complete-on-cart filters.
+ */
 export async function enrichBrowseGames(
   db: Db,
   games: GameListItem[],
-  options: { platform?: Platform; region?: string } = {},
+  options: { platform?: Platform; region?: string; hasComplete?: boolean } = {},
 ): Promise<BrowseFinderRow[]> {
   if (!games.length) return [];
   // Every version that passes the platform filter is a candidate; which one the row shows depends
@@ -440,19 +456,28 @@ export async function enrichBrowseGames(
   }
 
   const validCode = (c: string) => Boolean(c && c !== "???");
+  const filtered = Boolean(options.region || options.hasComplete);
+  // A current row that passes the region and complete-on-cart filters (the same row must pass both).
+  const fits = (r: (typeof revRows)[number]) =>
+    Boolean(r.region) &&
+    (!options.region || r.region === options.region) &&
+    (!options.hasComplete || (r.completeOnCart && !r.isKeyCard));
 
   return games.map((g) => {
     const candidates = candidatesOf(g);
-    // With a region filter, the first edition sold in that region; otherwise the first edition.
+    const matched = g.match ? candidates.find((c) => c.id === g.match!.gameId) : undefined;
     const v =
-      (options.region && candidates.find((c) => (revsByGame.get(c.id) ?? []).some((r) => r.region === options.region))) ||
+      matched ||
+      (filtered && candidates.find((c) => (revsByGame.get(c.id) ?? []).some(fits))) ||
       candidates[0];
     const primaryId = v.id;
     const primaryPlatform = v.platform;
     const rows = revsByGame.get(primaryId) ?? [];
     const regionSet = [...new Set(rows.map((r) => r.region).filter((r): r is string => Boolean(r)))].sort();
+    const fitting = [...new Set(rows.filter(fits).map((r) => r.region as string))];
+    const matchedRegion = matched && g.match!.region && regionSet.includes(g.match!.region) ? g.match!.region : "";
     const targetRegion =
-      options.region && regionSet.includes(options.region) ? options.region : preferredRegion(regionSet);
+      matchedRegion || (filtered && fitting.length ? preferredRegion(fitting) : "") || preferredRegion(regionSet);
     const regionRows = targetRegion ? rows.filter((r) => r.region === targetRegion) : rows;
 
     // Every fact on the row comes from the shown region's newest print, never from another region

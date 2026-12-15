@@ -14,7 +14,6 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   const db = getDb();
   const baseCarts = await getCollection(db, me.id);
   const carts = await enrichCollectionForLedger(db, baseCarts);
-  const behind = carts.filter((c) => c.status === "newer_available" || c.status === "complete_available").length;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-10">
@@ -34,7 +33,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.036em] sm:text-4xl">My carts</h1>
-          {carts.length > 0 && <p className="mt-1.5 text-lg text-muted">{collectionSummary(behind, carts.length)}</p>}
+          {carts.length > 0 && <p className="mt-1.5 text-lg text-muted">{collectionSummary(carts)}</p>}
         </div>
         <div className="w-full max-w-md">
           <GameSearch />
