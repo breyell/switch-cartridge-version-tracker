@@ -18,8 +18,8 @@ export async function Header() {
       ];
 
   return (
-    <header className="site-header bg-bar text-bar-ink">
-      <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+    <header className="site-header relative z-30 bg-bar text-bar-ink">
+      <div className="mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-x-4 px-4 py-2.5 sm:min-h-16 sm:gap-x-6 sm:py-3">
         <Link
           href="/"
           className="inline-flex items-center gap-2 font-display text-[1.35rem] font-extrabold leading-none tracking-[-0.04em] whitespace-nowrap no-underline focus-visible:outline-bar-ink"

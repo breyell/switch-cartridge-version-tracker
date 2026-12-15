@@ -2,7 +2,8 @@ import type { ShowcaseCart } from "@/lib/collection/finder";
 import type { Platform } from "@/lib/sheet/types";
 
 /**
- * Four floating cartridges framing the Quick check red hero stage.
+ * Floating cartridges framing the Quick check red hero stage: two small ones in the top corners up
+ * to `lg` (so they never sit under the search field on tablets), all four from `lg` up.
  * Clipped inside its own overflow-hidden wrapper so the search dropdown can extend past the hero.
  */
 export function HeroLooseCarts({ carts }: { carts: ShowcaseCart[] }) {
@@ -17,28 +18,28 @@ export function HeroLooseCarts({ carts }: { carts: ShowcaseCart[] }) {
       cart: carts[0],
       fallbackPlatform: "switch1",
       className:
-        "-left-3 top-3 w-[68px] -rotate-[18deg] sm:left-[3%] sm:top-[6%] sm:w-[104px] md:w-[122px] lg:left-[4%] lg:w-[138px]",
+        "-left-3 top-3 w-[68px] -rotate-[18deg] sm:-left-5 sm:top-[5%] sm:w-[88px] lg:left-[4%] lg:top-[6%] lg:w-[138px]",
     },
     {
       key: "bottom-left",
       cart: carts[1],
       fallbackPlatform: "switch1",
       className:
-        "hidden sm:block sm:-left-6 sm:-bottom-3 sm:w-[104px] sm:rotate-[16deg] md:w-[122px] lg:-left-[2.5%] lg:bottom-0 lg:w-[138px]",
+        "hidden lg:block lg:-left-[2.5%] lg:bottom-0 lg:w-[138px] lg:rotate-[16deg]",
     },
     {
       key: "bottom-right",
       cart: carts[2],
       fallbackPlatform: "switch1",
       className:
-        "-right-3 top-8 w-[68px] rotate-[17deg] sm:top-auto sm:right-[2.5%] sm:bottom-[6%] sm:w-[104px] md:w-[122px] lg:right-[3%] lg:w-[138px]",
+        "-right-3 top-8 w-[68px] rotate-[17deg] sm:-right-5 sm:top-[5%] sm:w-[88px] lg:top-auto lg:right-[3%] lg:bottom-[6%] lg:w-[138px]",
     },
     {
       key: "top-right",
       cart: carts[3],
       fallbackPlatform: "switch2",
       className:
-        "hidden sm:block sm:-right-6 sm:top-[2%] sm:w-[104px] sm:-rotate-[13deg] md:w-[122px] lg:-right-[2.5%] lg:w-[138px]",
+        "hidden lg:block lg:-right-[2.5%] lg:top-[2%] lg:w-[138px] lg:-rotate-[13deg]",
     },
   ];
 

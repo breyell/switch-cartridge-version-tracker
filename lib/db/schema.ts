@@ -68,7 +68,7 @@ export const versionImage = sqliteTable(
     gameId: integer("game_id").notNull().references(() => game.id),
     kind: text("kind", { enum: ["box", "cart"] }).notNull(),
     status: text("status", { enum: ["found", "missing", "error", "blocked"] }).notNull(),
-    source: text("source", { enum: ["gametdb", "igdb"] }),
+    source: text("source", { enum: ["gametdb", "nintendo", "launchbox", "igdb"] }),
     region: text("region"),
     r2Key: text("r2_key"),
     /** Candidate rank of the stored image; lower is better (see lib/images/candidates.ts). */

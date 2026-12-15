@@ -1,10 +1,25 @@
 import { expect, test } from "vitest";
-import { fetchImage } from "@/lib/images/fetch";
+import { fetchImage, imageSize } from "@/lib/images/fetch";
 
 const JPEG_BYTES = [0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0];
 const PNG_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
 const reply = (body: BodyInit, type: string, status = 200, headers: Record<string, string> = {}) =>
   (async () => new Response(body, { status, headers: { "content-type": type, ...headers } })) as unknown as typeof fetch;
+
+test("imageSize reads PNG, GIF and JPEG headers", () => {
+  const png = new Uint8Array(24);
+  png.set(PNG_BYTES.slice(0, 8));
+  new DataView(png.buffer).setUint32(16, 506);
+  new DataView(png.buffer).setUint32(20, 736);
+  expect(imageSize({ body: png.buffer, contentType: "image/png" })).toEqual({ width: 506, height: 736 });
+  const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x40, 0x01, 0xf0, 0x00]);
+  expect(imageSize({ body: gif.buffer, contentType: "image/gif" })).toEqual({ width: 320, height: 240 });
+  // SOI, an APP0 segment of 16 bytes, then SOF0 with height 1080 and width 1920.
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, ...new Array(14).fill(0), 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x38, 0x07, 0x80, 0x03]);
+  expect(imageSize({ body: jpeg.buffer, contentType: "image/jpeg" })).toEqual({ width: 1920, height: 1080 });
+  expect(imageSize({ body: new Uint8Array(JPEG_BYTES).buffer, contentType: "image/jpeg" })).toBeNull();
+  expect(imageSize({ body: new ArrayBuffer(30), contentType: "image/webp" })).toBeNull();
+});
 
 test("accepts JPEG and PNG whose bytes match", async () => {
   expect(await fetchImage(reply(new Uint8Array(JPEG_BYTES), "image/jpeg"), "u")).toMatchObject({ contentType: "image/jpeg" });

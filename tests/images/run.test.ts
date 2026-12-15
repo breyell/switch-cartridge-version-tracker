@@ -18,7 +18,7 @@ const MAGIC: Record<string, number[]> = { "image/jpeg": [0xff, 0xd8, 0xff], "ima
 const WEBP = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
 const shrink: Shrinker = async (_image, kind) => ({ body: new Uint8Array([...WEBP, kind === "box" ? 1 : 2]).buffer, contentType: "image/webp" });
 
-type Reply = { status: number; type?: string; bytes?: number } | "throw";
+type Reply = { status: number; type?: string; bytes?: number; size?: [width: number, height: number] } | "throw";
 
 /** A fetch stub: URL → reply; anything else is a 404. Records every URL asked for. */
 function fakeFetch(replies: Record<string, Reply>) {
@@ -31,6 +31,11 @@ function fakeFetch(replies: Record<string, Reply>) {
     if (!r) return new Response("not found", { status: 404 });
     const body = new Uint8Array(r.bytes ?? 10);
     body.set(MAGIC[r.type ?? ""] ?? []);
+    if (r.size) {
+      // PNG header: width and height at bytes 16 and 20.
+      new DataView(body.buffer).setUint32(16, r.size[0]);
+      new DataView(body.buffer).setUint32(20, r.size[1]);
+    }
     return new Response(body, { status: r.status, headers: { "content-type": r.type ?? "text/html" } });
   }) as typeof fetch;
   return { fetcher, urls };
@@ -85,6 +90,80 @@ test("switch 2 box art comes from the box finder", async () => {
     switch2Box: async (v) => (v.id === id ? [{ source: "igdb", region: "US", url, key: "igdb/box/abc.jpg", rank: 0 }] : []),
   });
   expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", source: "igdb", r2Key: "igdb/box/abc.jpg" });
+});
+
+const lb = (kind: "box" | "cart", region: string, file: string) => ({
+  source: "launchbox" as const, region, url: `https://images.launchbox-app.com/${file}.png`, key: `launchbox/${kind}/${region}/${file}.webp`,
+  rank: 10_000 + (region === "US" ? 0 : 200),
+});
+
+test("Switch 2: the store's box comes first, LaunchBox fills the cart", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Star Fox", "switch2", [{ region: "USA", cartCode: "LB-ABGWA-USA-0" }]);
+  const store = "https://assets.nintendo.com/sf.jpg";
+  const f = fakeFetch({ [store]: JPEG, "https://images.launchbox-app.com/sf-box.png": PNG, "https://images.launchbox-app.com/sf-cart.png": PNG });
+  await runImageBatch(t.db, t.bucket, {
+    shrink, fetcher: f.fetcher, now: T0,
+    switch2Box: async () => [{ source: "nintendo", region: "US", url: store, key: "nintendo/box/US/125676.webp", rank: 0 }],
+    launchbox: async (_v, kind) => [kind === "box" ? lb("box", "US", "sf-box") : lb("cart", "EN", "sf-cart")],
+  });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", source: "nintendo", r2Key: "nintendo/box/US/125676.webp", nextCheckAt: null });
+  expect(await rowFor(t.db, id, "cart")).toMatchObject({ status: "found", source: "launchbox", region: "EN", nextCheckAt: T0 + 30 * DAY });
+  expect(f.urls).not.toContain("https://images.launchbox-app.com/sf-box.png");
+});
+
+test("LaunchBox only fills a gap GameTDB leaves, and its US art is still re-checked monthly", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "ACNH", "switch1", [{ region: "USA", cartCode: "LA-H-ACBAA-USA" }]);
+  const launchbox = async (_v: unknown, kind: "box" | "cart") => [lb(kind, "US", `acnh-${kind}`)];
+  const f = fakeFetch({ [tdb("cover", "JA", "ACBAA")]: JPEG, "https://images.launchbox-app.com/acnh-box.png": PNG, "https://images.launchbox-app.com/acnh-cart.png": PNG });
+  await runImageBatch(t.db, t.bucket, { shrink, fetcher: f.fetcher, now: T0, launchbox });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ source: "gametdb", region: "JA" });
+  expect(await rowFor(t.db, id, "cart")).toMatchObject({ source: "launchbox", region: "US", nextCheckAt: T0 + 30 * DAY });
+  // A month on, GameTDB has the cart: it replaces LaunchBox's.
+  const later = fakeFetch({ [tdb("cart", "US", "ACBAA")]: PNG });
+  await runImageBatch(t.db, t.bucket, { shrink, fetcher: later.fetcher, now: T0 + 31 * DAY, launchbox });
+  expect(await rowFor(t.db, id, "cart")).toMatchObject({ source: "gametdb", region: "US", nextCheckAt: null });
+  expect(await t.bucket.head("launchbox/cart/US/acnh-cart.webp")).toBeNull();
+});
+
+test("a landscape LaunchBox image (a logo or banner filed as a box) is skipped for the next one", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Jet Kave", "switch1", [{ region: "USA", cartCode: "LA-H-AAAAA-USA" }]);
+  const f = fakeFetch({
+    "https://images.launchbox-app.com/wide.png": { ...PNG, size: [600, 400] },
+    "https://images.launchbox-app.com/tall.png": { ...PNG, size: [400, 640] },
+  });
+  await runImageBatch(t.db, t.bucket, {
+    shrink, fetcher: f.fetcher, now: T0,
+    launchbox: async (_v, kind) => (kind === "box" ? [lb("box", "US", "wide"), lb("box", "EN", "tall")] : []),
+  });
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "found", r2Key: "launchbox/box/EN/tall.webp" });
+  expect(await t.bucket.head("launchbox/box/US/wide.webp")).toBeNull();
+});
+
+test("a store that can't be reached is retried the next day, even when LaunchBox has art", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Star Fox", "switch2", [{ region: "USA", cartCode: "LB-ABGWA-USA-0" }]);
+  const f = fakeFetch({ "https://images.launchbox-app.com/sf-box.png": PNG });
+  const r = await runImageBatch(t.db, t.bucket, {
+    shrink, fetcher: f.fetcher, now: T0, switch2Box: async () => "error", launchbox: async (_v, kind) => (kind === "box" ? [lb("box", "US", "sf-box")] : []),
+  });
+  expect(r.errors).toBe(1);
+  expect(await rowFor(t.db, id, "box")).toMatchObject({ status: "error", nextCheckAt: T0 + DAY });
+});
+
+test("a store lookup is deferred when the run's request budget can't cover it", async () => {
+  t = await createTestEnv();
+  const id = await seedVersion(t.db, "Star Fox", "switch2", [{ region: "USA", cartCode: "LB-ABGWA-USA-0" }]);
+  let calls = 0;
+  const r = await runImageBatch(t.db, t.bucket, {
+    shrink, fetcher: fakeFetch({}).fetcher, now: T0, maxFetches: 2, launchbox: async () => [],
+    switch2Box: async () => (calls++, []),
+  });
+  expect(calls).toBe(0);
+  expect(r.deferred).toBe(1);
+  expect(await rowFor(t.db, id, "box")).toBeUndefined();
 });
 
 test("rejects non-image and oversized responses", async () => {

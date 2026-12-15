@@ -19,8 +19,9 @@ export async function imageKeysFor(db: Db, gameIds: number[]): Promise<Map<numbe
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-/** The only keys the image job writes (candidates.ts, and IGDB's `igdb/box/{id}`); anything else is a 404. */
-const IMAGE_KEY = /^(?:gametdb\/(?:box|cart)\/[A-Z]{2}\/[A-Z0-9]{5}|igdb\/box\/[a-z0-9]{1,40})\.(?:webp|jpg|png)$/;
+/** The only keys the image job writes (candidates.ts, nintendo.ts, launchbox.ts, IGDB's `igdb/box/{id}`); anything else is a 404. */
+const IMAGE_KEY =
+  /^(?:gametdb\/(?:box|cart)\/[A-Z]{2}\/[A-Z0-9]{5}|nintendo\/box\/US\/[0-9]{1,12}|launchbox\/(?:box|cart)\/[A-Z]{2}\/[a-z0-9_-]{1,60}|igdb\/box\/[a-z0-9]{1,40})\.(?:webp|jpg|png)$/;
 
 /**
  * The /img/{key} response, read straight from R2 with no database lookup (it cost every image

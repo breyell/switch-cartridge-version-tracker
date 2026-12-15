@@ -10,8 +10,6 @@ type Props = {
   label: string;
   platform: Platform;
   images: VersionImages;
-  /** Every current listing is a game-key card: the cart placeholder says so. */
-  keyCardOnly: boolean;
   /** Load eagerly (the first section); later sections load lazily. */
   eager?: boolean;
 };
@@ -19,11 +17,15 @@ type Props = {
 const BOX = { w: 160, h: 256 };
 const CART = { w: 110, h: 165 };
 
-/** Box art and cartridge side by side; a drawn placeholder stands in for any image we don't have. */
-export function VersionArt({ gameId, title, label, platform, images, keyCardOnly, eager = false }: Props) {
+/**
+ * Box art and cartridge side by side, sized to sit beside the revision summary. A drawn,
+ * platform-coloured placeholder stands in for missing box art (its label says no image yet, so no
+ * caption repeats it); a cartridge is shown only when we have a photo of it, and only from `sm` up.
+ */
+export function VersionArt({ gameId, title, label, platform, images, eager = false }: Props) {
   return (
-    <div className="mt-4 flex items-end gap-4">
-      <figure className="w-[120px] sm:w-[160px]">
+    <div className="flex shrink-0 items-end gap-3">
+      <figure className="w-[76px] sm:w-[128px]">
         <ViewTransition name={`game-box-${gameId}`} share="morph-box">
           <div className="aspect-[10/16]">
             {images.box ? (
@@ -41,11 +43,10 @@ export function VersionArt({ gameId, title, label, platform, images, keyCardOnly
             )}
           </div>
         </ViewTransition>
-        {!images.box && <figcaption className="mt-1 text-xs text-muted">No image yet</figcaption>}
       </figure>
-      <figure className="w-[84px] sm:w-[110px]">
-        <div className="aspect-[2/3]">
-          {images.cart ? (
+      {images.cart && (
+        <figure className="hidden w-[88px] sm:block">
+          <div className="aspect-[2/3]">
             <img
               src={`/img/${images.cart}`}
               alt={`${title} — ${label} cartridge`}
@@ -55,12 +56,9 @@ export function VersionArt({ gameId, title, label, platform, images, keyCardOnly
               decoding="async"
               className="h-full w-full object-contain object-bottom"
             />
-          ) : (
-            <CartPlaceholder title={title} label={label} platform={platform} keyCardOnly={keyCardOnly} />
-          )}
-        </div>
-        {!images.cart && <figcaption className="mt-1 text-xs text-muted">No image yet</figcaption>}
-      </figure>
+          </div>
+        </figure>
+      )}
     </div>
   );
 }
@@ -104,24 +102,6 @@ function BoxPlaceholder({ title, label, platform }: { title: string; label: stri
           <tspan key={i} x="50" y={top + i * 12}>{l}</tspan>
         ))}
       </text>
-    </svg>
-  );
-}
-
-/** The notched cartridge silhouette with a label; Switch 2 carts are red, so the label is too. */
-function CartPlaceholder({ title, label, platform, keyCardOnly }: { title: string; label: string; platform: Platform; keyCardOnly: boolean }) {
-  const s2 = platform === "switch2";
-  const name = keyCardOnly ? ["Game-key", "card"] : s2 ? ["Switch 2"] : ["Nintendo", "Switch"];
-  return (
-    <svg viewBox="0 0 66 99" role="img" aria-label={`${title} — ${label} cartridge: no image yet${keyCardOnly ? " (game-key card)" : ""}`} className="h-full w-full">
-      <path d="M1 1 H53 L65 13 V98 H1 Z" className="fill-surface stroke-line" strokeWidth="2" strokeLinejoin="round" />
-      <rect x="7" y="16" width="52" height="58" rx="3" fill={s2 ? "#e60012" : "none"} className={s2 ? undefined : "fill-paper stroke-line"} strokeWidth="1.5" />
-      <text textAnchor="middle" fontSize="8" fontWeight="700" className={s2 ? undefined : "fill-muted"} fill={s2 ? "#ffffff" : undefined}>
-        {name.map((l, i) => (
-          <tspan key={i} x="33" y={44 + (i - (name.length - 1) / 2) * 10}>{l}</tspan>
-        ))}
-      </text>
-      <rect x="7" y="82" width="52" height="8" rx="2" className="fill-paper" />
     </svg>
   );
 }

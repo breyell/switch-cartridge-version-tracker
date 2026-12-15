@@ -41,6 +41,17 @@ test("serves image-job keys straight from R2, without a database lookup", async 
   }
 });
 
+test("serves Nintendo store and LaunchBox keys, and nothing shaped differently", async () => {
+  await seed();
+  for (const key of ["nintendo/box/US/121485.webp", "launchbox/cart/DE/r2_8cdaae4a-449b-4385.webp"]) {
+    await t.bucket.put(key, new Uint8Array([7]), { httpMetadata: { contentType: "image/webp" } });
+    expect((await serveImage(t.bucket, key)).status, key).toBe(200);
+  }
+  for (const key of ["nintendo/cart/US/121485.webp", "nintendo/box/EN/121485.webp", "nintendo/box/US/abc.webp", "launchbox/box/US/../x.webp", "launchbox/box/us/x.webp"]) {
+    expect((await serveImage(t.bucket, key)).status, key).toBe(404);
+  }
+});
+
 test("imageKeysFor returns found keys only, null for the rest", async () => {
   const id = await seed();
   const map = await imageKeysFor(t.db, [id, 999]);

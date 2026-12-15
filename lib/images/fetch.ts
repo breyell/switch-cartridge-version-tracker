@@ -37,6 +37,28 @@ export async function fetchImage(
   return { body, contentType };
 }
 
+/** Width and height read from a JPEG, PNG or GIF header; null when the format or header isn't understood. */
+export function imageSize(image: FetchedImage): { width: number; height: number } | null {
+  const b = new Uint8Array(image.body);
+  if (image.contentType === "image/png" && b.length >= 24) {
+    const v = new DataView(image.body);
+    return { width: v.getUint32(16), height: v.getUint32(20) };
+  }
+  if (image.contentType === "image/gif" && b.length >= 10) return { width: b[6] | (b[7] << 8), height: b[8] | (b[9] << 8) };
+  if (image.contentType === "image/jpeg") {
+    // Walk the segments to the first start-of-frame marker (C0–CF, except C4, C8 and CC).
+    let i = 2;
+    while (i + 9 < b.length && b[i] === 0xff) {
+      const marker = b[i + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { width: (b[i + 7] << 8) | b[i + 8], height: (b[i + 5] << 8) | b[i + 6] };
+      }
+      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+    }
+  }
+  return null;
+}
+
 const starts = (bytes: number[]) => (b: Uint8Array) => bytes.every((x, i) => b[i] === x);
 
 /** Accepted content types, each with a check of the file's leading bytes. */

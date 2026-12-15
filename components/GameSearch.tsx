@@ -151,13 +151,8 @@ export function GameSearch({
             onBlur={close}
             onKeyDown={onKeyDown}
             autoFocus={autoFocus}
-            placeholder={
-              isHero
-                ? "Search by game title"
-                : isFinder
-                  ? "Game title or cart code"
-                  : "Search by game name"
-            }
+            // Search matches cart codes as well as titles; say so everywhere the box appears.
+            placeholder="Game title or cart code"
             className={
               isHero
                 ? "w-full min-w-0 bg-transparent py-2 text-base text-ink placeholder:text-muted outline-none focus-visible:outline-none sm:text-[1.04rem]"

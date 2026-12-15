@@ -3,11 +3,15 @@ import { game, versionImage } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
 import type { Platform } from "@/lib/sheet/types";
 import { candidatesFor, type ImageCandidate, type ImageKind } from "./candidates";
-import { fetchImage } from "./fetch";
+import { type FetchedImage, fetchImage, imageSize } from "./fetch";
+import { launchboxCandidates, type LaunchboxLookup } from "./launchbox";
 import type { Shrinker } from "./shrink";
 
-/** Finds Switch 2 box art candidates (IGDB); "error" means try again next run. */
+/** Finds Switch 2 box art candidates (the Nintendo store); "error" means try again next run. */
 export type BoxFinder = (version: { id: number; platform: Platform; displayName: string }) => Promise<ImageCandidate[] | "error">;
+
+/** Budget charged per box finder call: a store search plus the pages it reads (see nintendo.ts). */
+const FINDER_COST = 3;
 
 export type ImageBatchResult = {
   versions: number;
@@ -30,6 +34,8 @@ export type ImageBatchOptions = {
   /** Outbound requests per run, so a run stays well inside the Workers subrequest limit. */
   maxFetches?: number;
   switch2Box?: BoxFinder;
+  /** Gap-filling images from the LaunchBox Games Database; defaults to the bundled index. */
+  launchbox?: LaunchboxLookup;
   /** Resizes and re-encodes each download before it is stored. */
   shrink: Shrinker;
 };
@@ -64,6 +70,7 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
   const rows = await currentRows(db, pending.map((v) => v.id));
   const ctx: Ctx = {
     db, bucket, fetcher: opts.fetcher ?? fetch, now: opts.now, switch2Box: opts.switch2Box, shrink: opts.shrink,
+    launchbox: opts.launchbox ?? launchboxCandidates,
     budget: { left: opts.maxFetches ?? 1000 },
   };
   const tasks = pending.flatMap((v) =>
@@ -88,7 +95,10 @@ export async function runImageBatch(db: Db, bucket: R2Bucket, opts: ImageBatchOp
   return result;
 }
 
-type Ctx = { db: Db; bucket: R2Bucket; fetcher: typeof fetch; now: number; switch2Box?: BoxFinder; shrink: Shrinker; budget: { left: number } };
+type Ctx = {
+  db: Db; bucket: R2Bucket; fetcher: typeof fetch; now: number; switch2Box?: BoxFinder; launchbox: LaunchboxLookup; shrink: Shrinker;
+  budget: { left: number };
+};
 
 async function processKind(
   ctx: Ctx,
@@ -96,16 +106,15 @@ async function processKind(
   kind: ImageKind,
   existing: Existing,
 ): Promise<Outcome> {
-  let candidates: ImageCandidate[] | "error" = [];
-  if (kind === "box" && v.platform === "switch2") {
-    if (ctx.switch2Box) {
-      if (ctx.budget.left-- <= 0) return "deferred";
-      candidates = await ctx.switch2Box({ id: v.id, platform: v.platform, displayName: v.displayName });
-    }
-  } else {
-    candidates = candidatesFor(v, kind);
+  // GameTDB (Switch 1, by product code), then LaunchBox as a lower-ranked fallback for both consoles.
+  const candidates: ImageCandidate[] = [...candidatesFor(v, kind), ...(await ctx.launchbox(v, kind))];
+  if (kind === "box" && v.platform === "switch2" && ctx.switch2Box) {
+    if (ctx.budget.left < FINDER_COST) return "deferred";
+    ctx.budget.left -= FINDER_COST;
+    const found = await ctx.switch2Box({ id: v.id, platform: v.platform, displayName: v.displayName });
+    if (found === "error") return "error";
+    candidates.push(...found);
   }
-  if (candidates === "error") return "error";
 
   // A found image is only re-checked for a better-ranked one.
   const upgrading = existing?.status === "found";
@@ -118,13 +127,16 @@ async function processKind(
     const image = await fetchImage(ctx.fetcher, c.url);
     if (image === "error") return "error";
     if (image === "absent") continue;
+    // LaunchBox's volunteer uploads sometimes file a logo or banner as a box: boxes and carts are portrait.
+    if (c.source === "launchbox" && !portrait(image)) continue;
     // A failure here throws: the caller records an error and tries again the next day.
     const stored = await ctx.shrink(image, kind);
     await ctx.bucket.put(c.key, stored.body, { httpMetadata: { contentType: stored.contentType } });
     await upsert(ctx.db, v.id, kind, {
       status: "found", source: c.source, region: c.region, r2Key: c.key, rank: c.rank, checkedAt: ctx.now,
-      // US art is as good as it gets; anything else is looked at again in case US art appears.
-      nextCheckAt: c.region === "US" ? null : ctx.now + RECHECK_MS,
+      // US art from a primary source is as good as it gets; anything else (LaunchBox included, which
+      // only fills gaps) is looked at again in case better art appears.
+      nextCheckAt: c.region === "US" && c.source !== "launchbox" ? null : ctx.now + RECHECK_MS,
     });
     if (existing?.r2Key && existing.r2Key !== c.key) await releaseKey(ctx.db, ctx.bucket, existing.r2Key);
     return "found";
@@ -142,6 +154,12 @@ async function processKind(
 }
 
 const EMPTY = { source: null, region: null, r2Key: null, rank: null } as const;
+
+/** Clearly taller than wide, as every box and cartridge is; an image whose size can't be read passes. */
+function portrait(image: FetchedImage): boolean {
+  const size = imageSize(image);
+  return !size || size.height >= size.width * 1.2;
+}
 
 /**
  * Couldn't reach the source: try again tomorrow. A found or missing row keeps what it knew; a

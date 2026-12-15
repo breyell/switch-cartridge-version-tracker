@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CompleteBadge, KeyCardTag } from "@/components/Badges";
 import { BoxThumb } from "@/components/BoxThumb";
+import { BrowseFilters } from "@/components/BrowseFilters";
+import { RememberBrowse } from "@/components/BrowseReturn";
 import { GameSearch } from "@/components/GameSearch";
 import { HeroCartFan } from "@/components/HeroCartFan";
 import { ChevronRightIcon } from "@/components/StatusIcons";
@@ -58,23 +60,30 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
   };
 
   const hasQuery = Boolean(p.q?.trim());
-  const hasSecondaryFilters = Boolean(party || complete || regionParam !== "USA");
+  const activeFilters = [platform, party, complete, regionParam !== "USA"].filter(Boolean).length;
+  const resetHref = activeFilters
+    ? buildHref({ platform: undefined, party: undefined, region: undefined, complete: undefined, page: undefined })
+    : null;
+  // The game page opens on the edition and region this row describes.
+  const gameHref = (g: (typeof games)[number]) =>
+    `/games/${g.primaryId}${g.shownRegion ? `?region=${encodeURIComponent(g.shownRegion)}` : ""}`;
   const resultHeading = hasQuery
     ? `${total.toLocaleString()} ${total === 1 ? "match" : "matches"}`
     : "Browse games";
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-10">
+    <main className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-10">
+      <RememberBrowse href={buildHref({})} />
       {/* Switch Red Finder hero */}
-      <section className="relative pt-2 pb-8 sm:pt-3 sm:pb-11">
+      <section className="relative pt-1 pb-5 sm:pt-3 sm:pb-11">
         <div className="relative z-10 w-full sm:w-[62%]">
-          <h1 className="max-w-[65%] font-display text-[clamp(2rem,5.2vw,3.35rem)] font-extrabold leading-[1.08] tracking-[-0.036em] text-balance sm:max-w-none">
+          <h1 className="max-w-[65%] font-display text-[clamp(1.75rem,5.2vw,3.35rem)] font-extrabold leading-[1.08] tracking-[-0.036em] text-balance sm:max-w-none">
             Check a cartridge
           </h1>
-          <p className="mt-2 w-[64%] text-[0.98rem] text-muted sm:w-auto sm:text-lg">
-            Find the latest print for Switch or Switch 2.
+          <p className="mt-1.5 w-[64%] text-[0.95rem] leading-snug text-muted sm:mt-2 sm:w-auto sm:text-lg">
+            Search by title or cart code to find the latest print for Switch or Switch 2.
           </p>
-          <div className="mt-6">
+          <div className="mt-4 sm:mt-6">
             <GameSearch
               defaultValue={p.q}
               variant="finder"
@@ -131,12 +140,10 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
         </div>
       </div>
 
-      {/* Compact secondary filters */}
-      <form
-        action="/games"
-        method="get"
-        className="mt-4 flex flex-wrap items-end gap-3 text-sm"
-      >
+      {/* Secondary filters: apply on change; folded behind a button on phones */}
+      {/* Keyed by the applied filters: the controls are uncontrolled, so after Reset or Back they
+          must remount to show what the URL applies, not what was last picked. */}
+      <BrowseFilters key={buildHref({ page: undefined })} activeCount={activeFilters} resetHref={resetHref}>
         {p.q && <input type="hidden" name="q" value={p.q} />}
         {platform && <input type="hidden" name="platform" value={platform} />}
         <label className="field">
@@ -162,16 +169,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
           <input type="checkbox" name="complete" value="1" defaultChecked={complete} className="size-4 accent-action" />
           Has a complete-on-cart revision
         </label>
-        <button className="btn btn-quiet rounded-full px-4">Apply filters</button>
-        {hasSecondaryFilters && (
-          <Link
-            href={buildHref({ party: undefined, region: undefined, complete: undefined, page: undefined })}
-            className="pb-2 text-sm font-semibold text-action-text no-underline hover:underline"
-          >
-            Reset
-          </Link>
-        )}
-      </form>
+      </BrowseFilters>
 
       {/* Finder results panel */}
       <div className="panel mt-4 overflow-hidden">
@@ -180,43 +178,37 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
             {games.map((g) => (
               <li key={g.id}>
                 <Link
-                  href={`/games/${g.primaryId}`}
-                  className="group flex items-center gap-3.5 px-4 py-3.5 text-left leading-snug no-underline transition-colors hover:bg-action-soft sm:gap-4 sm:px-5"
+                  href={gameHref(g)}
+                  // Phones: badges drop under the title so it keeps the row's width. From sm: one line.
+                  className="group grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2 px-4 py-3.5 text-left leading-snug no-underline transition-colors hover:bg-action-soft sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4 sm:px-5"
                 >
                   <BoxThumb
                     boxImage={g.boxImage}
                     platform={g.primaryPlatform}
                     title={g.title}
-                    className="w-10 shrink-0 sm:w-11"
+                    className="row-span-2 w-10 shrink-0 sm:row-span-1 sm:w-11"
                     transitionName={`game-box-${g.primaryId}`}
                   />
 
                   <span className="min-w-0 flex-1">
-                    <strong className="block truncate text-[1.03rem] font-bold text-ink group-hover:text-action-text">
+                    {/* Titles wrap to two lines rather than truncating to "Th…" on phones. */}
+                    <strong className="line-clamp-2 text-[1.03rem] font-bold text-ink group-hover:text-action-text sm:line-clamp-1">
                       {g.title}
                     </strong>
-                    <span className="mt-0.5 block truncate text-[0.86rem] text-muted">
+                    <span className="mt-0.5 block text-[0.86rem] text-muted sm:truncate">
                       {shortVersions(g.versions.map((v) => v.label))}
                       {g.regions.length > 0 && <> · {g.regions.join(" ")}</>}
                       {g.cartCode && (
                         <>
                           {" · "}
-                          <span className="code">{g.cartCode}</span>
+                          <span className="code break-all sm:break-normal">{g.cartCode}</span>
                         </>
                       )}
                     </span>
                   </span>
 
-                  <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    {g.keyCards !== "none" && <KeyCardTag some={g.keyCards === "some"} />}
-                    {g.hasComplete && <CompleteBadge />}
-                    {g.latestRevision && (
-                      <b className="code whitespace-nowrap text-[0.98rem] font-extrabold text-ink group-hover:text-action-text">
-                        Rev {g.latestRevision}
-                      </b>
-                    )}
-                    <ChevronRightIcon className="hidden size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-action-text sm:block" />
-                  </span>
+                  <RowFacts g={g} className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:flex-nowrap sm:justify-end" />
+                  <ChevronRightIcon className="hidden size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-action-text sm:block" />
                 </Link>
               </li>
             ))}
@@ -258,5 +250,22 @@ export default async function Browse({ searchParams }: { searchParams: Promise<P
         </nav>
       )}
     </main>
+  );
+}
+
+/** The revision shown and its badges, scoped to the edition and region the row describes. */
+function RowFacts({ g, className }: { g: Awaited<ReturnType<typeof enrichBrowseGames>>[number]; className: string }) {
+  if (!g.latestRevision && g.shownKeyCards === "none" && !g.shownComplete) return null;
+  return (
+    <span className={className}>
+      {g.latestRevision && (
+        <b className="code whitespace-nowrap text-[0.98rem] font-extrabold text-ink group-hover:text-action-text">
+          {g.shownRegion && <span className="mr-1 text-[0.8rem] font-bold text-muted">{g.shownRegion}</span>}
+          Rev {g.latestRevision}
+        </b>
+      )}
+      {g.shownKeyCards !== "none" && <KeyCardTag some={g.shownKeyCards === "some"} />}
+      {g.shownComplete && <CompleteBadge />}
+    </span>
   );
 }

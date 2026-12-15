@@ -72,7 +72,8 @@ function regionRank(region: string | null | undefined): number {
   return idx === -1 ? REGION_PRIORITY.length : idx;
 }
 
-function preferredRegion(regions: string[]): string {
+/** The region to show first when the visitor hasn't picked one: USA, then EUR, JPN, … */
+export function preferredRegion(regions: string[]): string {
   for (const r of REGION_PRIORITY) {
     if (regions.includes(r)) return r;
   }
@@ -394,6 +395,12 @@ export interface BrowseFinderRow extends GameListItem {
   boxImage: string | null;
   cartCode: string;
   latestRevision: string | null;
+  /** The region the row describes: the filtered one when this version has it, else the preferred one. */
+  shownRegion: string;
+  /** Whether the revision shown (the newest in `shownRegion`) is complete on the cart. */
+  shownComplete: boolean;
+  /** Key-card status of the shown version's listings in `shownRegion`. */
+  shownKeyCards: "none" | "some" | "all";
 }
 
 /** Enriches Browse page rows with box art, representative cart code, and formatted latest revision. */
@@ -403,11 +410,13 @@ export async function enrichBrowseGames(
   options: { platform?: Platform; region?: string } = {},
 ): Promise<BrowseFinderRow[]> {
   if (!games.length) return [];
-  const chosenVersions = games.map((g) => {
-    const v = (options.platform ? g.versions.find((x) => x.platform === options.platform) : undefined) ?? g.versions[0];
-    return { game: g, primaryId: v.id, primaryPlatform: v.platform };
-  });
-  const ids = [...new Set(chosenVersions.map((c) => c.primaryId))];
+  // Every version that passes the platform filter is a candidate; which one the row shows depends
+  // on whether it has the filtered region, so load all their rows first.
+  const candidatesOf = (g: GameListItem) => {
+    const matching = options.platform ? g.versions.filter((x) => x.platform === options.platform) : [];
+    return matching.length ? matching : g.versions;
+  };
+  const ids = [...new Set(games.flatMap((g) => candidatesOf(g).map((v) => v.id)))];
   const [revRows, images] = await Promise.all([
     db
       .select({
@@ -415,6 +424,8 @@ export async function enrichBrowseGames(
         region: cartRevision.region,
         revisionNumber: cartRevision.revisionNumber,
         cartCode: cartRevision.cartCode,
+        completeOnCart: cartRevision.completeOnCart,
+        isKeyCard: cartRevision.isKeyCard,
       })
       .from(cartRevision)
       .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, ids))),
@@ -430,24 +441,29 @@ export async function enrichBrowseGames(
 
   const validCode = (c: string) => Boolean(c && c !== "???");
 
-  return chosenVersions.map(({ game: g, primaryId, primaryPlatform }) => {
+  return games.map((g) => {
+    const candidates = candidatesOf(g);
+    // With a region filter, the first edition sold in that region; otherwise the first edition.
+    const v =
+      (options.region && candidates.find((c) => (revsByGame.get(c.id) ?? []).some((r) => r.region === options.region))) ||
+      candidates[0];
+    const primaryId = v.id;
+    const primaryPlatform = v.platform;
     const rows = revsByGame.get(primaryId) ?? [];
     const regionSet = [...new Set(rows.map((r) => r.region).filter((r): r is string => Boolean(r)))].sort();
     const targetRegion =
       options.region && regionSet.includes(options.region) ? options.region : preferredRegion(regionSet);
     const regionRows = targetRegion ? rows.filter((r) => r.region === targetRegion) : rows;
-    const sortedRegionRows = [...regionRows].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1));
 
-    const bestRevNum =
-      sortedRegionRows[0]?.revisionNumber ??
-      rows.reduce<number | null>(
-        (max, r) => (r.revisionNumber !== null && (max === null || r.revisionNumber > max) ? r.revisionNumber : max),
-        null,
-      );
+    // Every fact on the row comes from the shown region's newest print, never from another region
+    // or an older print, so the revision and its badges always describe the same cartridge. A
+    // region whose revisions aren't recorded shows "Rev ?" rather than borrowing another's.
+    const known = regionRows.filter((r) => r.revisionNumber !== null);
+    const bestRevNum = known.length ? Math.max(...known.map((r) => r.revisionNumber as number)) : null;
+    const shownRows = bestRevNum === null ? regionRows : regionRows.filter((r) => r.revisionNumber === bestRevNum);
     const cartCode =
-      sortedRegionRows.find((r) => validCode(r.cartCode))?.cartCode ||
-      rows.find((r) => validCode(r.cartCode))?.cartCode ||
-      "";
+      shownRows.find((r) => validCode(r.cartCode))?.cartCode || regionRows.find((r) => validCode(r.cartCode))?.cartCode || "";
+    const keyRows = shownRows.filter((r) => r.isKeyCard).length;
 
     return {
       ...g,
@@ -455,7 +471,10 @@ export async function enrichBrowseGames(
       primaryPlatform,
       boxImage: images.get(primaryId)?.box ?? null,
       cartCode,
-      latestRevision: bestRevNum !== null ? formatRevision(bestRevNum, primaryPlatform) : null,
+      latestRevision: bestRevNum !== null ? formatRevision(bestRevNum, primaryPlatform) : shownRows.length ? "?" : null,
+      shownRegion: targetRegion,
+      shownComplete: shownRows.some((r) => r.completeOnCart && !r.isKeyCard),
+      shownKeyCards: keyRows === 0 ? "none" : keyRows === shownRows.length ? "all" : "some",
     };
   });
 }

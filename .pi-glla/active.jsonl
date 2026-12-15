@@ -1,0 +1,3 @@
+{"type":"session_rebound","value":{"reason":"startup"},"at":"2026-12-15T06:21:28.974Z"}
+{"type":"session_waiting_for_load","value":{"reason":"startup"},"at":"2026-12-15T06:21:28.978Z"}
+{"type":"session_shutdown","value":{"reason":"quit"},"at":"2026-12-15T06:21:29.018Z"}

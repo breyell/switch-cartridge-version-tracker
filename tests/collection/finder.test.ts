@@ -146,6 +146,56 @@ describe("browse finder, ledger, and updates enrichment", () => {
     expect(enriched[0].latestRevision).toBe("001");
   });
 
+  test("enrichBrowseGames scopes the complete-on-cart badge to the region shown", async () => {
+    // Same game, but the USA print now needs a download while EUR stays complete on cart.
+    const own = await createTestDb();
+    try {
+      const tabs = fixtureTabs();
+      tabs["0"] = tabs["0"].replace(
+        "1-2-Switch,001,1.1.0,No,N/A,USA,LA-H-AACCA-USA,Complete on cart,",
+        "1-2-Switch,001,1.0.0,Yes,1.3 GB,USA,LA-H-AACCA-USA,,",
+      );
+      await runSync(own.db, { fetcher: sheetFetcher(tabs), now: 1000 });
+      const { games } = await searchGames(own.db, { text: "1-2-Switch", page: 1 });
+      const [usa] = await enrichBrowseGames(own.db, games, { region: "USA" });
+      const [eur] = await enrichBrowseGames(own.db, games, { region: "EUR" });
+      expect(games[0].hasComplete).toBe(true);
+      expect(usa).toMatchObject({ shownRegion: "USA", shownComplete: false, shownKeyCards: "none" });
+      expect(eur).toMatchObject({ shownRegion: "EUR", shownComplete: true });
+    } finally {
+      await own.dispose();
+    }
+  });
+
+  test("enrichBrowseGames never borrows another region's revision", async () => {
+    const own = await createTestDb();
+    try {
+      const tabs = fixtureTabs();
+      tabs["0"] = tabs["0"].replace(
+        "1-2-Switch,001,1.1.0,No,N/A,USA,LA-H-AACCA-USA,Complete on cart,",
+        "1-2-Switch,???,1.0.0,Yes,1.3 GB,USA,???,,",
+      );
+      await runSync(own.db, { fetcher: sheetFetcher(tabs), now: 1000 });
+      const { games } = await searchGames(own.db, { text: "1-2-Switch", page: 1 });
+      const [usa] = await enrichBrowseGames(own.db, games, { region: "USA" });
+      // EUR has Rev 001 and a cart code; USA's row records neither, and must say so.
+      expect(usa).toMatchObject({ shownRegion: "USA", latestRevision: "?", cartCode: "", shownComplete: false });
+    } finally {
+      await own.dispose();
+    }
+  });
+
+  test("enrichBrowseGames shows the edition sold in the filtered region", async () => {
+    const { games } = await searchGames(t.db, { text: "animal crossing new horizons", page: 1 });
+    const acnh = games.find((g) => g.title === "Animal Crossing: New Horizons")!;
+    // The Switch 2 Edition is listed first but has no JPN print; the Switch version does.
+    expect(acnh.versions[0].platform).toBe("switch2");
+    const [jpn] = await enrichBrowseGames(t.db, [acnh], { region: "JPN" });
+    expect(jpn).toMatchObject({ primaryPlatform: "switch1", shownRegion: "JPN", latestRevision: "009" });
+    const [usa] = await enrichBrowseGames(t.db, [acnh], { region: "USA" });
+    expect(usa.primaryPlatform).toBe("switch2");
+  });
+
   test("enrichCollectionForLedger attaches box art and on-cart version info", async () => {
     const userId = "ledger-user";
     await seedUser(t.db, userId);

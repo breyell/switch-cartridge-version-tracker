@@ -4,7 +4,7 @@ export type ImageKind = "box" | "cart";
 
 /** One place an image might be found. Lower `rank` is better. */
 export interface ImageCandidate {
-  source: "gametdb" | "igdb";
+  source: "gametdb" | "nintendo" | "launchbox" | "igdb";
   region: string;
   url: string;
   /** Where the image is stored in R2. */

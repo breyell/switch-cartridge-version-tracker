@@ -1,3 +1,4 @@
+import { emailEnabled } from "@/lib/env";
 import { SITE_NAME } from "@/lib/auth/auth";
 import { SHEET_URL } from "@/lib/sheet/sources";
 
@@ -22,7 +23,10 @@ export default function About() {
           quite different depending on which revision you picked up.
         </p>
         <p>
-          {SITE_NAME} lets you record which revision you own and emails you when a newer one turns up for your region.
+          {SITE_NAME} lets you record which revision you own and{" "}
+          {emailEnabled()
+            ? "emails you when a newer one turns up for your region."
+            : "shows you when a newer one turns up for your region. Email alerts are coming soon."}
         </p>
         <h2 className="mt-4 text-xl font-bold">Where the data comes from</h2>
         <p>

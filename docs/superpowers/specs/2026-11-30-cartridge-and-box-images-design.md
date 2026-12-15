@@ -109,3 +109,12 @@ For each code, try GameTDB region folders in this order: `US, CA, EN, AU`, then 
 - Exact placeholder artwork, the batch size within limits, and IGDB query details. Verify the platform id and the localization fields against the live API.
 - Image sizes to request: GameTDB `cover` vs `coverM`, and the IGDB `t_cover_big` size.
 - Test fixtures for both sources.
+
+## Addendum 2026-12-14: Switch 2 sources and gap filling
+
+IGDB was never built. Measured against the 69 Switch 2 versions on the sheet:
+
+- **My Nintendo Store** (US) now supplies Switch 2 box art: the boxed product's pack shot, found through the store's own search, exact product only (the boxed product's name must match, so "+ DLC" bundles never borrow the plain edition's box; images not named after their SKU are promos, not pack shots). 22 of 25 first-party versions and 2 third-party ones.
+- **LaunchBox Games Database** fills gaps, ranked after every GameTDB candidate: box art on both consoles, cartridge scans on Switch 2. Its Switch 1 carts are never used (many are mock-ups with made-up codes such as `NX-X-SWITCH-USA`), and non-portrait images are skipped. A bundled index (`scripts/launchbox-index.ts`) replaces the 112 MB download.
+- Migration `0006` makes every missing image due again so the new sources are tried at once.
+- Result locally: Switch 2 boxes 0 → 42 of 69 (23 of 25 first-party), Switch 2 carts 0 → 6. One wrong LaunchBox box (Tomb Raider: Definitive Edition, not the Switch 2 box) was blocked with the admin endpoint. The rest are mostly third-party games no source has yet.

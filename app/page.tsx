@@ -16,6 +16,7 @@ import {
 } from "@/lib/collection/queries";
 import { collectionSummary } from "@/lib/collection/status";
 import { getDb } from "@/lib/db/client";
+import { emailEnabled } from "@/lib/env";
 import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
@@ -33,6 +34,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     rawMyChanges.length ? enrichChangeEvents(db, rawMyChanges) : Promise.resolve([]),
   ]);
 
+  const alerts = emailEnabled();
   const behind = carts.filter((c) => c.status === "newer_available" || c.status === "complete_available").length;
 
   return (
@@ -58,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
             Find the latest revision of your Switch or Switch 2 game and compare it with your copy.
           </p>
 
-          <div className="mx-auto mt-6 max-w-[38rem] sm:mt-7">
+          <div className="mx-auto mt-6 max-w-[34rem] sm:mt-7 lg:max-w-[38rem]">
             <GameSearch variant="hero" />
           </div>
 
@@ -125,11 +127,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           <section className="panel mt-8 flex flex-wrap items-center justify-between gap-4 px-5 py-5 sm:mt-10 sm:px-6">
             <div className="max-w-xl">
               <h2 className="font-display text-lg font-extrabold tracking-[-0.025em]">
-                Get alerted when a newer print turns up
+                {alerts ? "Get alerted when a newer print turns up" : "Know when a newer print turns up"}
               </h2>
               <p className="mt-1 text-sm text-muted sm:text-[0.95rem]">
-                Record the revisions you own and get an email when a newer or complete-on-cart cartridge appears in your
-                region.
+                {alerts
+                  ? "Record the revisions you own and get an email when a newer or complete-on-cart cartridge appears in your region."
+                  : "Record the revisions you own and see at a glance when a newer or complete-on-cart cartridge appears in your region. Email alerts are coming soon."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -165,7 +168,7 @@ function QuickChangeList({ changes, empty }: { changes: EnrichedChangeItem[]; em
             />
             <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="min-w-0">
-                <strong className="block truncate text-[1rem] font-bold text-ink group-hover:text-action-text">
+                <strong className="line-clamp-2 text-[1rem] font-bold text-ink group-hover:text-action-text sm:line-clamp-1">
                   {c.gameName}
                 </strong>
                 <span className="mt-0.5 block truncate text-[0.86rem] text-muted">

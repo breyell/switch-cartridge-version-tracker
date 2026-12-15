@@ -45,17 +45,19 @@ test("public pages render for signed-out visitors", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("every version shows box art and a cartridge, real or placeholder", async ({ page }) => {
+test("every version shows box art (real or placeholder), and a cartridge only when there's a photo", async ({ page }) => {
   await page.goto("/games?q=animal+crossing+new+horizons&platform=switch1");
   await page.getByRole("link", { name: /^Animal Crossing: New Horizons/ }).first().click();
   for (const name of ["Nintendo Switch", "Nintendo Switch 2 Edition"]) {
-    const figures = page.getByRole("region", { name, exact: true }).getByRole("figure");
-    await expect(figures).toHaveCount(2);
-    for (const f of await figures.all()) {
-      await expect(f.locator("img").or(f.getByText("No image yet"))).toBeVisible();
-    }
+    const section = page.getByRole("region", { name, exact: true });
+    const box = section.getByRole("figure").first();
+    // A photo, or the drawn placeholder (an svg whose label says "no image yet").
+    await expect(box.getByRole("img").first()).toBeVisible();
+    // A cartridge figure, when there is one, always holds a photo: no placeholder is drawn.
+    await expect(section.getByRole("img", { name: /cartridge: no image yet/ })).toHaveCount(0);
+    for (const cart of await section.getByRole("img", { name: /cartridge$/ }).all()) await expect(cart).toBeVisible();
   }
-  await expect(page.getByText("Box and cartridge images: GameTDB and IGDB.")).toBeVisible();
+  await expect(page.getByText("Box and cartridge images: GameTDB, My Nintendo Store and the LaunchBox Games Database.")).toBeVisible();
 });
 
 test("search suggests games as you type, forgiving typos", async ({ page }) => {

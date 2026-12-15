@@ -7,6 +7,7 @@ import { getCollection, getWatchlist } from "@/lib/collection/collection";
 import { versionHref } from "@/lib/collection/links";
 import { enrichChangeEvents, lastSync, recentChanges } from "@/lib/collection/queries";
 import { getDb } from "@/lib/db/client";
+import { emailEnabled } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { imageKeysFor } from "@/lib/images/queries";
 import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
@@ -116,12 +117,8 @@ export default async function Changes() {
                                   <ArrowRightIcon className="size-4 text-muted" />
                                   <span className="text-action-text">{formattedRev}</span>
                                 </>
-                              ) : formattedRev ? (
-                                <span>
-                                  {c.kind === "new_revision" ? "New revision" : "New region"} · Rev {formattedRev}
-                                </span>
                               ) : (
-                                <span>{c.kind === "new_revision" ? "New revision" : "New region"}</span>
+                                <span>{formattedRev ? `Rev ${formattedRev}` : "Revision not recorded"}</span>
                               )}
                             </span>
 
@@ -135,12 +132,10 @@ export default async function Changes() {
                               ) : (
                                 <UpIcon className="size-4 shrink-0" />
                               )}
+                              {/* One line says what happened; the revision line above says which print. */}
                               <span>
-                                {c.completeOnCart
-                                  ? "Complete on cart"
-                                  : c.kind === "new_revision"
-                                    ? "Newer print"
-                                    : "New regional print"}
+                                {c.kind === "new_revision" ? "New revision" : "New region"}
+                                {c.completeOnCart ? " · complete on cart" : ""}
                                 {c.versionOnCart ? ` · v${c.versionOnCart}` : ""}
                               </span>
                             </span>
@@ -163,7 +158,11 @@ export default async function Changes() {
 
           {!session ? (
             <div className="px-4 pt-1 pb-5 text-sm text-muted">
-              <p>Sign in to keep a watchlist here and get an email when a newer print appears.</p>
+              <p>
+                {emailEnabled()
+                  ? "Sign in to keep a watchlist here and get an email when a newer print appears."
+                  : "Sign in to keep a watchlist of games and see their new prints here."}
+              </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <Link href="/signup" className="btn rounded-full px-4 py-1.5 text-sm">
                   Sign up

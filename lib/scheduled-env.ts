@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { getDb } from "@/lib/db/client";
 import { sendEmail } from "@/lib/email/send";
 import { appUrl, emailEnabled } from "@/lib/env";
+import { nintendoStoreBox } from "@/lib/images/nintendo";
 import { imagesShrinker } from "@/lib/images/shrink";
 import { createEmailChannel } from "@/lib/notify/channel";
 import { requireSecret } from "@/lib/secrets";
@@ -15,6 +16,6 @@ export function scheduledDepsFromEnv(): ScheduledDeps {
     appUrl: appUrl(),
     unsubscribeSecret: requireSecret(env.UNSUBSCRIBE_SECRET, "UNSUBSCRIBE_SECRET"),
     emailEnabled: emailEnabled(),
-    images: { bucket: env.IMAGES, shrink: imagesShrinker(env.IMAGE_TRANSFORMS) },
+    images: { bucket: env.IMAGES, shrink: imagesShrinker(env.IMAGE_TRANSFORMS), switch2Box: nintendoStoreBox((input, init) => fetch(input, init)) },
   };
 }
