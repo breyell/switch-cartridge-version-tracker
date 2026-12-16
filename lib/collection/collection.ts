@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cartRevision, game, ownedCart, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
 import { imageKeysFor } from "@/lib/images/queries";
+import { cleanDownloadSize, cleanVersionOnCart } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 import { type CartStatus, cartStatus } from "./status";
 
@@ -104,7 +105,14 @@ export interface OwnedCartView {
   status: CartStatus;
 }
 
-type RegionRows = Map<string, { revisionNumber: number | null; completeOnCart: boolean }[]>;
+type RegionRowSummary = {
+  revisionNumber: number | null;
+  versionOnCart: string;
+  downloadSize: string;
+  completeOnCart: boolean;
+  isKeyCard: boolean;
+};
+type RegionRows = Map<string, RegionRowSummary[]>;
 
 /** Current sheet rows for every game+region the user owns or watches — joined, so no IN lists. */
 async function regionRowsFor(db: Db, joinTable: typeof ownedCart | typeof watch, userId: string): Promise<RegionRows> {
@@ -114,7 +122,10 @@ async function regionRowsFor(db: Db, joinTable: typeof ownedCart | typeof watch,
       gameId: cartRevision.gameId,
       region: cartRevision.region,
       revisionNumber: cartRevision.revisionNumber,
+      versionOnCart: cartRevision.versionOnCart,
+      downloadSize: cartRevision.downloadSize,
       completeOnCart: cartRevision.completeOnCart,
+      isKeyCard: cartRevision.isKeyCard,
     })
     .from(cartRevision)
     .innerJoin(joinTable, and(eq(joinTable.gameId, cartRevision.gameId), eq(joinTable.region, cartRevision.region)))
@@ -162,10 +173,15 @@ export async function getCollection(db: Db, userId: string): Promise<OwnedCartVi
 export interface LedgerCartView extends OwnedCartView {
   boxImage: string | null;
   latestVersionOnCart: string;
+  latestDownloadSize: string;
   latestCompleteOnCart: boolean;
+  latestIsKeyCard: boolean;
+  ownedVersionOnCart: string;
+  ownedDownloadSize: string;
+  ownedCompleteOnCart: boolean;
 }
 
-/** Enriches owned carts with box art and the latest on-cart version for the Collection Ledger table. */
+/** Enriches owned carts with box art, software version, and download size for the Collection Ledger table. */
 export async function enrichCollectionForLedger(db: Db, carts: OwnedCartView[]): Promise<LedgerCartView[]> {
   if (!carts.length) return [];
   const gameIds = [...new Set(carts.map((c) => c.gameId))];
@@ -176,37 +192,66 @@ export async function enrichCollectionForLedger(db: Db, carts: OwnedCartView[]):
         gameId: cartRevision.gameId,
         region: cartRevision.region,
         revisionNumber: cartRevision.revisionNumber,
+        revisionExtra: cartRevision.revisionExtra,
         versionOnCart: cartRevision.versionOnCart,
+        downloadSize: cartRevision.downloadSize,
         completeOnCart: cartRevision.completeOnCart,
         isKeyCard: cartRevision.isKeyCard,
+        isCurrent: cartRevision.isCurrent,
       })
       .from(cartRevision)
-      .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, gameIds))),
+      .where(inArray(cartRevision.gameId, gameIds)),
   ]);
 
-  const byKey = new Map<string, typeof revRows>();
+  const currentByKey = new Map<string, typeof revRows>();
+  const pastByGame = new Map<number, typeof revRows>();
   for (const r of revRows) {
-    if (!r.region) continue;
-    const key = `${r.gameId}|${r.region}`;
-    const list = byKey.get(key);
-    if (list) list.push(r);
-    else byKey.set(key, [r]);
+    if (r.isCurrent) {
+      if (!r.region) continue;
+      const key = `${r.gameId}|${r.region}`;
+      const list = currentByKey.get(key);
+      if (list) list.push(r);
+      else currentByKey.set(key, [r]);
+    } else {
+      const list = pastByGame.get(r.gameId);
+      if (list) list.push(r);
+      else pastByGame.set(r.gameId, [r]);
+    }
   }
 
-  const cleanVersion = (v: string) => (v && !["-", "N/A", "???"].includes(v.trim()) ? v.trim() : "");
-
   return carts.map((c) => {
-    const rows = [...(byKey.get(`${c.gameId}|${c.region}`) ?? [])].sort(
+    const rows = [...(currentByKey.get(`${c.gameId}|${c.region}`) ?? [])].sort(
       (a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1),
     );
     const top = rows[0];
     // Only the newest print counts: an older complete print doesn't make the latest one complete.
     const latestRows = top ? rows.filter((r) => r.revisionNumber === top.revisionNumber) : [];
+    const latestCompleteOnCart = latestRows.some((r) => r.completeOnCart && !r.isKeyCard);
+    const latestIsKeyCard = latestRows.length > 0 && latestRows.every((r) => r.isKeyCard);
+    const latestReal = latestRows.filter((r) => !r.isKeyCard);
+    const latestFacts = latestReal.length ? latestReal : latestRows;
+
+    const pastRows = pastByGame.get(c.gameId) ?? [];
+    const ownedRow = c.isKeyCard
+      ? rows.find((r) => r.isKeyCard)
+      : c.revisionNumber !== null
+        ? rows.find((r) => !r.isKeyCard && r.revisionNumber === c.revisionNumber && r.revisionExtra === c.revisionExtra) ??
+          rows.find((r) => !r.isKeyCard && r.revisionNumber === c.revisionNumber) ??
+          pastRows.find((r) => r.revisionNumber === c.revisionNumber && r.revisionExtra === c.revisionExtra) ??
+          pastRows.find((r) => r.revisionNumber === c.revisionNumber)
+        : undefined;
+    const ownedCompleteOnCart = Boolean(ownedRow && ownedRow.isCurrent && ownedRow.completeOnCart && !ownedRow.isKeyCard);
+
     return {
       ...c,
       boxImage: images.get(c.gameId)?.box ?? null,
-      latestVersionOnCart: top ? cleanVersion(top.versionOnCart) : "",
-      latestCompleteOnCart: latestRows.some((r) => r.completeOnCart && !r.isKeyCard),
+      latestVersionOnCart: latestFacts.map((r) => cleanVersionOnCart(r.versionOnCart)).find(Boolean) ?? "",
+      latestDownloadSize: latestCompleteOnCart ? "" : latestFacts.map((r) => cleanDownloadSize(r.downloadSize)).find(Boolean) ?? "",
+      latestCompleteOnCart,
+      latestIsKeyCard,
+      ownedVersionOnCart: ownedRow ? cleanVersionOnCart(ownedRow.versionOnCart) : "",
+      ownedDownloadSize: ownedRow && ownedRow.isCurrent && !ownedCompleteOnCart ? cleanDownloadSize(ownedRow.downloadSize) : "",
+      ownedCompleteOnCart,
     };
   });
 }
@@ -220,6 +265,9 @@ export interface WatchView {
   completeOnly: boolean;
   latestRevision: number | null;
   hasComplete: boolean;
+  latestVersionOnCart: string;
+  latestDownloadSize: string;
+  latestCompleteOnCart: boolean;
 }
 
 export async function getWatchlist(db: Db, userId: string): Promise<WatchView[]> {
@@ -238,7 +286,21 @@ export async function getWatchlist(db: Db, userId: string): Promise<WatchView[]>
     );
   const regionRows = await regionRowsFor(db, watch, userId);
   return watches.map((w) => {
-    const rows = regionRows.get(`${w.gameId}|${w.region}`) ?? [];
-    return { ...w, latestRevision: latest(rows), hasComplete: rows.some((r) => r.completeOnCart) };
+    const rows = [...(regionRows.get(`${w.gameId}|${w.region}`) ?? [])].sort(
+      (a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1),
+    );
+    const top = rows[0];
+    const latestRows = top ? rows.filter((r) => r.revisionNumber === top.revisionNumber) : [];
+    const latestCompleteOnCart = latestRows.some((r) => r.completeOnCart && !r.isKeyCard);
+    const latestReal = latestRows.filter((r) => !r.isKeyCard);
+    const latestFacts = latestReal.length ? latestReal : latestRows;
+    return {
+      ...w,
+      latestRevision: latest(rows),
+      hasComplete: rows.some((r) => r.completeOnCart),
+      latestVersionOnCart: latestFacts.map((r) => cleanVersionOnCart(r.versionOnCart)).find(Boolean) ?? "",
+      latestDownloadSize: latestCompleteOnCart ? "" : latestFacts.map((r) => cleanDownloadSize(r.downloadSize)).find(Boolean) ?? "",
+      latestCompleteOnCart,
+    };
   });
 }

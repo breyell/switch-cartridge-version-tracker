@@ -10,7 +10,7 @@ import type { Db } from "@/lib/db/types";
 import { createTestDb, type TestDb } from "../helpers/db";
 import { seedEvent, seedUser } from "../helpers/seed";
 
-type Rev = { region: string | null; rev: number | null; code?: string; complete?: boolean; key?: boolean; version?: string; current?: boolean };
+type Rev = { region: string | null; rev: number | null; code?: string; complete?: boolean; key?: boolean; version?: string; size?: string; current?: boolean };
 
 async function seedVersion(db: Db, name: string, familyKey: string, platform: "switch1" | "switch2", revs: Rev[], party: "first" | "third" = "first") {
   const [g] = await db
@@ -26,6 +26,7 @@ async function seedVersion(db: Db, name: string, familyKey: string, platform: "s
       completeOnCart: r.complete ?? false,
       isKeyCard: r.key ?? false,
       versionOnCart: r.version ?? "",
+      downloadSize: r.size ?? "",
       sourceGid: "0",
       isCurrent: r.current ?? true,
     });
@@ -54,9 +55,9 @@ beforeAll(async () => {
     { region: "EUR", rev: 1, code: "LA-H-AXB7A-EUR" },
   ]);
   ids.messenger = await seedVersion(db, "The Messenger", "the messenger", "switch1", [
-    { region: "USA", rev: 0, code: "LA-H-AQ7PE-USA", complete: true, version: "1.0.0" },
-    { region: "USA", rev: 1, code: "LA-H-AQ7PA-USA", version: "1.1.0" },
-    { region: "EUR", rev: 0, code: "LA-H-AQ7PE-EUR", complete: true, version: "1.0.0" },
+    { region: "USA", rev: 0, code: "LA-H-AQ7PE-USA", complete: true, version: "1.0.0", size: "N/A" },
+    { region: "USA", rev: 1, code: "LA-H-AQ7PA-USA", version: "1.1.0", size: "350 MB" },
+    { region: "EUR", rev: 0, code: "LA-H-AQ7PE-EUR", complete: true, version: "1.0.0", size: "N/A" },
   ], "third");
   ids.zeldaJpn = await seedVersion(db, "Zelda Japan Only", "zelda japan only", "switch1", [{ region: "JPN", rev: 0, code: "LA-H-ZZZZZ-JPN" }]);
 });
@@ -125,8 +126,21 @@ describe("4. ledger latest complete reflects the latest revision", () => {
     const ledger = await enrichCollectionForLedger(t.db, await getCollection(t.db, "ledger"));
     const usa = ledger.find((c) => c.region === "USA")!;
     const eur = ledger.find((c) => c.region === "EUR")!;
-    expect(usa).toMatchObject({ latestRevision: 1, latestVersionOnCart: "1.1.0", latestCompleteOnCart: false });
-    expect(eur).toMatchObject({ latestRevision: 0, latestCompleteOnCart: true });
+    expect(usa).toMatchObject({
+      latestRevision: 1,
+      latestVersionOnCart: "1.1.0",
+      latestDownloadSize: "350 MB",
+      latestCompleteOnCart: false,
+      ownedVersionOnCart: "1.0.0",
+      ownedCompleteOnCart: true,
+      ownedDownloadSize: "",
+    });
+    expect(eur).toMatchObject({
+      latestRevision: 0,
+      latestVersionOnCart: "1.0.0",
+      latestDownloadSize: "",
+      latestCompleteOnCart: true,
+    });
   });
 });
 
@@ -138,10 +152,10 @@ describe("7. change events never borrow a newer print's version", () => {
     await seedEvent(t.db, ids.messenger, { region: "USA", kind: "new_region", revisionNumber: null, createdAt: 8000 });
     const enriched = await enrichChangeEvents(t.db, await recentChanges(t.db, 10));
     const by = (n: number | null) => enriched.find((c) => c.gameId === ids.messenger && c.revisionNumber === n)!;
-    expect(by(1).versionOnCart).toBe("1.1.0");
-    expect(by(0).versionOnCart).toBe("1.0.0"); // rev 000 is still a current USA row
-    expect(by(7).versionOnCart).toBe("");
-    expect(by(null).versionOnCart).toBe("");
+    expect(by(1)).toMatchObject({ versionOnCart: "1.1.0", downloadSize: "350 MB" });
+    expect(by(0)).toMatchObject({ versionOnCart: "1.0.0", downloadSize: "" }); // rev 000 is still a current USA row
+    expect(by(7)).toMatchObject({ versionOnCart: "", downloadSize: "" });
+    expect(by(null)).toMatchObject({ versionOnCart: "", downloadSize: "" });
   });
 });
 

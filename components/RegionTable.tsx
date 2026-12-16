@@ -1,4 +1,4 @@
-import { formatRevision } from "@/lib/sheet/format";
+import { formatRevision, formatSoftwareVersion } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 import type { RevisionRow } from "@/lib/collection/queries";
 import { regionName } from "@/lib/format";
@@ -31,10 +31,9 @@ function note(r: RevisionRow) {
 }
 
 function contentsBadge(r: RevisionRow) {
-  return r.isKeyCard ? <KeyCardBadge /> : r.completeOnCart ? <CompleteBadge /> : <DownloadBadge size={r.downloadSize} />;
+  return r.isKeyCard ? <KeyCardBadge size={r.downloadSize} /> : r.completeOnCart ? <CompleteBadge /> : <DownloadBadge size={r.downloadSize} />;
 }
 
-const versionOf = (r: RevisionRow) => (r.versionOnCart && !["-", "N/A"].includes(r.versionOnCart) ? r.versionOnCart : null);
 const codeOf = (r: RevisionRow) => (r.cartCode && r.cartCode !== "???" ? r.cartCode : null);
 
 /**
@@ -76,13 +75,13 @@ export function RegionTable({
               <ul className="divide-y divide-dashed divide-line">
                 {rows.map((r) => {
                   const n = note(r);
-                  const version = versionOf(r);
+                  const version = formatSoftwareVersion(r.versionOnCart);
                   const code = codeOf(r);
                   return (
                     <li key={r.id} className="grid gap-1.5 px-4 py-3">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                         <span>{revisionLabel(r, platform)}</span>
-                        {version && <span className="code text-[0.88rem] text-muted">v{version} on cart</span>}
+                        {version && <span className="code text-[0.88rem] text-muted">{version} on cart</span>}
                       </div>
                       <div>{contentsBadge(r)}</div>
                       <div className="code text-[0.84rem] text-muted">
@@ -106,8 +105,8 @@ export function RegionTable({
             <tr className="bg-action-soft text-[0.88rem] font-semibold text-muted">
               <th scope="col" className={`${cell} pl-5`}>Region</th>
               <th scope="col" className={cell}>Revision</th>
-              <th scope="col" className={cell}>On cart</th>
-              <th scope="col" className={cell}>Contents</th>
+              <th scope="col" className={cell}>Software</th>
+              <th scope="col" className={cell}>Download</th>
               <th scope="col" className={cell}>Cart code</th>
               <th scope="col" className={`${cell} hidden pr-5 lg:table-cell`}>Notes</th>
             </tr>
@@ -118,7 +117,7 @@ export function RegionTable({
               <tbody key={region} className={`border-t border-line ${selected ? "bg-action-soft" : ""}`}>
                 {rows.map((r, i) => {
                   const n = note(r);
-                  const version = versionOf(r);
+                  const version = formatSoftwareVersion(r.versionOnCart);
                   const code = codeOf(r);
                   return (
                     <tr key={r.id} className={i > 0 ? "border-t border-dashed border-line" : undefined}>
@@ -138,7 +137,7 @@ export function RegionTable({
                         {n && <span className="mt-1 block text-sm lg:hidden">{n}</span>}
                       </td>
                       <td className={cell}>
-                        {version ? <span className="code">v{version}</span> : <span className="text-muted">—</span>}
+                        {version ? <span className="code">{version}</span> : <span className="text-muted">—</span>}
                       </td>
                       <td className={cell}>{contentsBadge(r)}</td>
                       <td className={cell}>

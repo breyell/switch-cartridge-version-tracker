@@ -17,7 +17,7 @@ import {
 import { collectionSummary } from "@/lib/collection/status";
 import { getDb } from "@/lib/db/client";
 import { emailEnabled } from "@/lib/env";
-import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
+import { formatRevision, formatSoftwareVersion, PLATFORM_LABEL } from "@/lib/sheet/format";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const [{ deleted }, session] = await Promise.all([searchParams, getSession()]);
@@ -153,50 +153,57 @@ function QuickChangeList({ changes, empty }: { changes: EnrichedChangeItem[]; em
 
   return (
     <ul className="divide-y divide-line">
-      {changes.map((c) => (
-        <li key={c.id}>
-          <Link
-            href={versionHref(c.gameId)}
-            className="group flex items-center gap-3.5 px-4 py-3.5 text-left leading-snug no-underline transition-colors hover:bg-action-soft sm:gap-4 sm:px-5"
-          >
-            <BoxThumb
-              boxImage={c.boxImage}
-              platform={c.platform}
-              title={c.gameName}
-              className="w-10 shrink-0"
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="min-w-0">
-                <strong className="line-clamp-2 text-[1rem] font-bold text-ink group-hover:text-action-text sm:line-clamp-1">
-                  {c.gameName}
-                </strong>
-                <span className="mt-0.5 block truncate text-[0.86rem] text-muted">
-                  {PLATFORM_LABEL[c.platform]} · {c.region}
-                  {c.revisionNumber !== null && (
-                    <>
-                      {" · "}
-                      <span className="code">Rev {formatRevision(c.revisionNumber, c.platform)}</span>
-                    </>
-                  )}
-                  {c.versionOnCart && (
-                    <>
-                      {" · "}
-                      <span className="code">v{c.versionOnCart}</span>
-                    </>
-                  )}
+      {changes.map((c) => {
+        const version = formatSoftwareVersion(c.versionOnCart);
+        return (
+          <li key={c.id}>
+            <Link
+              href={versionHref(c.gameId)}
+              className="group flex items-center gap-3.5 px-4 py-3.5 text-left leading-snug no-underline transition-colors hover:bg-action-soft sm:gap-4 sm:px-5"
+            >
+              <BoxThumb
+                boxImage={c.boxImage}
+                platform={c.platform}
+                title={c.gameName}
+                className="w-10 shrink-0"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <span className="min-w-0">
+                  <strong className="line-clamp-2 text-[1rem] font-bold text-ink group-hover:text-action-text sm:line-clamp-1">
+                    {c.gameName}
+                  </strong>
+                  <span className="mt-0.5 block truncate text-[0.86rem] text-muted">
+                    {PLATFORM_LABEL[c.platform]} · {c.region}
+                    {c.revisionNumber !== null && (
+                      <>
+                        {" · "}
+                        <span className="code">Rev {formatRevision(c.revisionNumber, c.platform)}</span>
+                      </>
+                    )}
+                    {version && (
+                      <>
+                        {" · "}
+                        <span className="code">{version}</span>
+                      </>
+                    )}
+                  </span>
                 </span>
+                {c.completeOnCart ? (
+                  <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-lg bg-complete-bg px-2.5 py-1 text-[0.82rem] font-bold text-complete">
+                    <CheckIcon className="size-3.5" />
+                    Complete on cart
+                  </span>
+                ) : c.downloadSize ? (
+                  <span className="inline-flex w-fit shrink-0 items-center rounded-lg border border-line px-2.5 py-1 text-[0.82rem] font-semibold text-muted">
+                    {c.downloadSize} download
+                  </span>
+                ) : null}
               </span>
-              {c.completeOnCart && (
-                <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-lg bg-complete-bg px-2.5 py-1 text-[0.82rem] font-bold text-complete">
-                  <CheckIcon className="size-3.5" />
-                  Complete on cart
-                </span>
-              )}
-            </span>
-            <ChevronRightIcon className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-action-text" />
-          </Link>
-        </li>
-      ))}
+              <ChevronRightIcon className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-action-text" />
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }

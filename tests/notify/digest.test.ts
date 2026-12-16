@@ -51,4 +51,21 @@ describe("renderDigest", () => {
     expect(d.html).not.toContain("<Brothership>");
     expect(d.text).toContain(`Mario & Luigi <Brothership> "x"`);
   });
+
+  test("renderDigest includes software version and required download size when present", () => {
+    const d = renderDigest({
+      items: [
+        item({ versionOnCart: "1.8.0", downloadSize: "4.3 GB", completeOnCart: false }),
+        item({ eventId: 2, gameId: 8, gameName: "Donkey Kong Bananza", platform: "switch2", revisionNumber: 3, versionOnCart: "3.2.0", downloadSize: "N/A", completeOnCart: true }),
+      ],
+      ...opts,
+    });
+    for (const body of [d.html, d.text]) {
+      expect(body).toContain("Rev 003 (v1.8.0)");
+      expect(body).toContain("4.3 GB download");
+      expect(body).toContain("Rev 03 (v3.2.0)");
+      expect(body).toContain("Complete on cart");
+      expect(body).not.toContain("N/A");
+    }
+  });
 });

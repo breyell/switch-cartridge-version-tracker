@@ -5,7 +5,7 @@ import { imageKeysFor } from "@/lib/images/queries";
 import { rankFamilies } from "@/lib/search/fuzzy";
 import { loadSearchEntries } from "@/lib/search/index";
 import { shortVersions, versionLabel } from "@/lib/sheet/family";
-import { formatRevision } from "@/lib/sheet/format";
+import { cleanDownloadSize, cleanVersionOnCart, formatRevision } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 
 import type { GameListItem } from "./queries";
@@ -413,6 +413,10 @@ export interface BrowseFinderRow extends GameListItem {
   shownComplete: boolean;
   /** Key-card status of the shown version's listings in `shownRegion`. */
   shownKeyCards: "none" | "some" | "all";
+  /** Cleaned software version on cart for the shown revision (empty when unrecorded). */
+  shownVersion: string;
+  /** Cleaned download size required for the shown revision (empty when complete on cart or unrecorded). */
+  shownDownloadSize: string;
 }
 
 /**
@@ -440,6 +444,8 @@ export async function enrichBrowseGames(
         region: cartRevision.region,
         revisionNumber: cartRevision.revisionNumber,
         cartCode: cartRevision.cartCode,
+        versionOnCart: cartRevision.versionOnCart,
+        downloadSize: cartRevision.downloadSize,
         completeOnCart: cartRevision.completeOnCart,
         isKeyCard: cartRevision.isKeyCard,
       })
@@ -489,6 +495,11 @@ export async function enrichBrowseGames(
     const cartCode =
       shownRows.find((r) => validCode(r.cartCode))?.cartCode || regionRows.find((r) => validCode(r.cartCode))?.cartCode || "";
     const keyRows = shownRows.filter((r) => r.isKeyCard).length;
+    const shownComplete = shownRows.some((r) => r.completeOnCart && !r.isKeyCard);
+    const realShown = shownRows.filter((r) => !r.isKeyCard);
+    const factRows = realShown.length ? realShown : shownRows;
+    const shownVersion = factRows.map((r) => cleanVersionOnCart(r.versionOnCart)).find(Boolean) ?? "";
+    const shownDownloadSize = shownComplete ? "" : factRows.map((r) => cleanDownloadSize(r.downloadSize)).find(Boolean) ?? "";
 
     return {
       ...g,
@@ -498,8 +509,10 @@ export async function enrichBrowseGames(
       cartCode,
       latestRevision: bestRevNum !== null ? formatRevision(bestRevNum, primaryPlatform) : shownRows.length ? "?" : null,
       shownRegion: targetRegion,
-      shownComplete: shownRows.some((r) => r.completeOnCart && !r.isKeyCard),
+      shownComplete,
       shownKeyCards: keyRows === 0 ? "none" : keyRows === shownRows.length ? "all" : "some",
+      shownVersion,
+      shownDownloadSize,
     };
   });
 }

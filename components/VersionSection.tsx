@@ -10,7 +10,7 @@ import type { GameDetail, RevisionRow } from "@/lib/collection/queries";
 import type { VersionImages } from "@/lib/images/queries";
 import { preferredRegion } from "@/lib/collection/finder";
 import { formatDate, regionName } from "@/lib/format";
-import { formatRevision } from "@/lib/sheet/format";
+import { cleanDownloadSize, formatRevision, formatSoftwareVersion } from "@/lib/sheet/format";
 
 type Props = {
   version: GameDetail & { label: string; images: VersionImages };
@@ -75,14 +75,26 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
             <h3 className="font-display text-lg font-extrabold tracking-[-0.02em]">I own this</h3>
             {owned.length > 0 && (
               <ul className="mt-2 grid gap-1">
-                {owned.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center gap-2">
-                    <span className="code">
-                      {c.region} {c.isKeyCard ? "Key card" : c.revisionNumber === null ? "" : `Rev ${formatRevision(c.revisionNumber, g.platform)}`}
-                    </span>
-                    <StatusBadge status={c.status} />
-                  </li>
-                ))}
+                {owned.map((c) => {
+                  const row = matchOwnedRow(g, c);
+                  const version = row ? formatSoftwareVersion(row.versionOnCart) : null;
+                  const size = row && row.isCurrent && !row.completeOnCart ? cleanDownloadSize(row.downloadSize) : "";
+                  const complete = Boolean(row && row.isCurrent && row.completeOnCart && !row.isKeyCard);
+                  return (
+                    <li key={c.id} className="flex flex-wrap items-center gap-2">
+                      <span className="code">
+                        {c.region} {c.isKeyCard ? "Key card" : c.revisionNumber === null ? "" : `Rev ${formatRevision(c.revisionNumber, g.platform)}`}
+                      </span>
+                      {version && <span className="code text-sm text-muted">{version}</span>}
+                      {complete ? (
+                        <span className="text-xs font-semibold text-complete">Complete on cart</span>
+                      ) : size ? (
+                        <span className="text-xs text-muted">{size} download</span>
+                      ) : null}
+                      <StatusBadge status={c.status} />
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {listed ? (
@@ -137,13 +149,16 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
           <h3 className="font-display text-xl font-extrabold tracking-[-0.025em]">Earlier revisions</h3>
           <p className="text-sm text-muted">The sheet doesn’t record which regions these were printed for.</p>
           <ul className="mt-3 divide-y divide-line border-y border-line">
-            {g.past.map((r) => (
-              <li key={r.id} className="flex flex-wrap gap-x-4 py-2">
-                <span className="code font-semibold">{r.revisionNumber === null ? "Unknown" : `Rev ${formatRevision(r.revisionNumber, g.platform)}`}</span>
-                {r.versionOnCart && <span className="code text-muted">v{r.versionOnCart}</span>}
-                {r.comments && <span className="text-sm">{r.comments.replace(/\*\*/g, "")}</span>}
-              </li>
-            ))}
+            {g.past.map((r) => {
+              const version = formatSoftwareVersion(r.versionOnCart);
+              return (
+                <li key={r.id} className="flex flex-wrap gap-x-4 py-2">
+                  <span className="code font-semibold">{r.revisionNumber === null ? "Unknown" : `Rev ${formatRevision(r.revisionNumber, g.platform)}`}</span>
+                  {version && <span className="code text-muted">{version}</span>}
+                  {r.comments && <span className="text-sm">{r.comments.replace(/\*\*/g, "")}</span>}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -152,19 +167,36 @@ export function VersionSection({ version: g, title, signedIn, owned, watching, f
   );
 }
 
+function matchOwnedRow(g: GameDetail, c: OwnedCartView): RevisionRow | undefined {
+  const regionRows = g.regions.find((r) => r.region === c.region)?.rows ?? [];
+  if (c.isKeyCard) return regionRows.find((r) => r.isKeyCard);
+  if (c.revisionNumber === null) return undefined;
+  return (
+    regionRows.find((r) => !r.isKeyCard && r.revisionNumber === c.revisionNumber && r.revisionExtra === c.revisionExtra) ??
+    regionRows.find((r) => !r.isKeyCard && r.revisionNumber === c.revisionNumber) ??
+    g.past.find((r) => r.revisionNumber === c.revisionNumber && r.revisionExtra === c.revisionExtra) ??
+    g.past.find((r) => r.revisionNumber === c.revisionNumber)
+  );
+}
+
 /** The answer most visitors came for: the newest print in their region, beside the artwork. */
 function LatestSummary({ row, region, platform }: { row: RevisionRow; region: string; platform: GameDetail["platform"] }) {
   const code = row.cartCode && row.cartCode !== "???" ? row.cartCode : null;
+  const version = formatSoftwareVersion(row.versionOnCart);
   return (
     <div className="mt-3 sm:mt-4">
       <p className="text-xs font-bold tracking-[0.04em] text-muted uppercase">
         Latest in {region} <span className="sr-only">({regionName(region)})</span>
       </p>
-      <p className="code mt-0.5 font-display text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] sm:text-[2rem]">
-        {row.isKeyCard ? "Key card" : row.revisionNumber === null ? "Rev ?" : `Rev ${formatRevision(row.revisionNumber, platform)}`}
+      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+        <span className="code font-display text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] sm:text-[2rem]">
+          {row.isKeyCard ? "Key card" : row.revisionNumber === null ? "Rev ?" : `Rev ${formatRevision(row.revisionNumber, platform)}`}
+          {!row.isKeyCard && row.revisionExtra && <span className="ml-1.5 text-base font-semibold text-muted sm:text-lg">{row.revisionExtra}</span>}
+        </span>
+        {version && <span className="code text-base font-semibold text-muted sm:text-lg">{version}</span>}
       </p>
       <div className="mt-1.5">
-        {row.isKeyCard ? <KeyCardBadge /> : row.completeOnCart ? <CompleteBadge /> : <DownloadBadge size={row.downloadSize} />}
+        {row.isKeyCard ? <KeyCardBadge size={row.downloadSize} /> : row.completeOnCart ? <CompleteBadge /> : <DownloadBadge size={row.downloadSize} />}
       </div>
       {code && <p className="code mt-1.5 text-sm break-all text-muted">{code}</p>}
     </div>

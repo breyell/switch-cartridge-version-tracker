@@ -1,4 +1,5 @@
 import type { CartStatus } from "@/lib/collection/status";
+import { cleanDownloadSize } from "@/lib/sheet/format";
 
 const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-semibold";
 
@@ -7,12 +8,17 @@ export function CompleteBadge() {
 }
 
 export function DownloadBadge({ size }: { size?: string }) {
-  const known = size && !["N/A", "???", "-"].includes(size);
-  return <span className={`${base} border border-line text-muted`}>Download needed{known ? ` (${size})` : ""}</span>;
+  const known = cleanDownloadSize(size);
+  return <span className={`${base} border border-line text-muted`}>Download needed{known ? ` (${known})` : ""}</span>;
 }
 
-export function KeyCardBadge() {
-  return <span className={`${base} border border-dashed border-ink text-ink`}>Game-key card · download required</span>;
+export function KeyCardBadge({ size }: { size?: string }) {
+  const known = cleanDownloadSize(size);
+  return (
+    <span className={`${base} border border-dashed border-ink text-ink`}>
+      Game-key card · download required{known ? ` (${known})` : ""}
+    </span>
+  );
 }
 
 /** Browse tag: every current listing is a key card, or only some are. */

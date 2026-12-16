@@ -7,7 +7,7 @@ import { BoxThumb } from "@/components/BoxThumb";
 import { removeWatchAction, setWatchAction } from "@/lib/collection/actions";
 import type { WatchView } from "@/lib/collection/collection";
 import { versionHref } from "@/lib/collection/links";
-import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
+import { formatRevision, formatSoftwareVersion, PLATFORM_LABEL } from "@/lib/sheet/format";
 
 export function WatchRow({
   w,
@@ -26,6 +26,7 @@ export function WatchRow({
       router.refresh();
     });
 
+  const version = formatSoftwareVersion(w.latestVersionOnCart);
   return (
     <li className="px-4 py-3">
       <Link
@@ -51,6 +52,20 @@ export function WatchRow({
                 <span className="code">Rev {formatRevision(w.latestRevision, w.platform)}</span>
               </>
             )}
+            {version && (
+              <>
+                {" · "}
+                <span className="code">{version}</span>
+              </>
+            )}
+            {w.latestCompleteOnCart ? (
+              <>
+                {" · "}
+                <span className="font-semibold text-complete">Complete</span>
+              </>
+            ) : w.latestDownloadSize ? (
+              <> · {w.latestDownloadSize} download</>
+            ) : null}
           </span>
         </span>
       </Link>

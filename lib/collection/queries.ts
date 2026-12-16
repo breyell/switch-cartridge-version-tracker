@@ -2,6 +2,7 @@ import { and, asc, countDistinct, desc, eq, inArray, isNull, type SQL, sql } fro
 import { cartRevision, changeEvent, game, gameNote, ownedCart, syncRun, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
 import { groupTitle, versionLabel } from "@/lib/sheet/family";
+import { cleanDownloadSize, cleanVersionOnCart } from "@/lib/sheet/format";
 import type { Party, Platform } from "@/lib/sheet/types";
 import { imageKeysFor, type VersionImages } from "@/lib/images/queries";
 import { rankFamilies } from "@/lib/search/fuzzy";
@@ -269,9 +270,10 @@ export async function recentChangesForUser(db: Db, userId: string, limit: number
 export interface EnrichedChangeItem extends ChangeListItem {
   boxImage: string | null;
   versionOnCart: string;
+  downloadSize: string;
 }
 
-/** Enriches change events with box art and the on-cart version for the Updates feed. */
+/** Enriches change events with box art, software version, and required download size for the Updates feed. */
 export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Promise<EnrichedChangeItem[]> {
   if (!changes.length) return [];
   const gameIds = [...new Set(changes.map((c) => c.gameId))];
@@ -283,6 +285,8 @@ export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Pro
         region: cartRevision.region,
         revisionNumber: cartRevision.revisionNumber,
         versionOnCart: cartRevision.versionOnCart,
+        downloadSize: cartRevision.downloadSize,
+        completeOnCart: cartRevision.completeOnCart,
       })
       .from(cartRevision)
       .where(and(eq(cartRevision.isCurrent, true), inArray(cartRevision.gameId, gameIds))),
@@ -297,8 +301,6 @@ export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Pro
     else byKey.set(key, [r]);
   }
 
-  const cleanVersion = (v: string) => (v && !["-", "N/A", "???"].includes(v.trim()) ? v.trim() : "");
-
   return changes.map((c) => {
     const rows = byKey.get(`${c.gameId}|${c.region}`) ?? [];
     // Only the reported print's own row says what's on that cart. Without one (the revision has since
@@ -307,7 +309,8 @@ export async function enrichChangeEvents(db: Db, changes: ChangeListItem[]): Pro
     return {
       ...c,
       boxImage: images.get(c.gameId)?.box ?? null,
-      versionOnCart: row ? cleanVersion(row.versionOnCart) : "",
+      versionOnCart: row ? cleanVersionOnCart(row.versionOnCart) : "",
+      downloadSize: row && !row.completeOnCart ? cleanDownloadSize(row.downloadSize) : "",
     };
   });
 }

@@ -66,3 +66,32 @@ test("parseRevisionChoice accepts the sheet's punctuated print codes", () => {
   }
   for (const bad of ["known:0:\n", "known:0:\u0000", "known:0:" + "/".repeat(17)]) expect(parseRevisionChoice(bad)).toBeNull();
 });
+
+test("revisionOptions labels include software version and download requirement", () => {
+  const mk = (over: Record<string, unknown>) =>
+    ({ revisionNumber: 0, revisionExtra: "", isCurrent: true, region: "USA", versionOnCart: "1.0.0", downloadSize: "", completeOnCart: false, isKeyCard: false, ...over }) as never;
+  const opts = revisionOptions(
+    {
+      platform: "switch1",
+      regions: [
+        {
+          region: "USA",
+          rows: [
+            mk({ revisionNumber: 2, versionOnCart: "1.2.0", completeOnCart: true, downloadSize: "N/A" }),
+            mk({ revisionNumber: 1, versionOnCart: "1.1.0", completeOnCart: false, downloadSize: "4.3 GB" }),
+            mk({ revisionNumber: null, versionOnCart: "N/A", isKeyCard: true, downloadSize: "6.2 GB" }),
+          ],
+        },
+      ],
+      past: [mk({ revisionNumber: 0, isCurrent: false, region: null, versionOnCart: "1.0.0" })],
+    },
+    "USA",
+  );
+  expect(opts.map((o) => o.label)).toEqual([
+    "Rev 002, v1.2.0, complete on cart",
+    "Rev 001, v1.1.0, 4.3 GB download",
+    "Rev 000, v1.0.0 (earlier print)",
+    "I don’t know my revision",
+    "Game-key card (6.2 GB download)",
+  ]);
+});

@@ -16,7 +16,7 @@ import type { LedgerCartView } from "@/lib/collection/collection";
 import { versionHref } from "@/lib/collection/links";
 import { currentRevisionChoice, type RevisionOption } from "@/lib/collection/options";
 import { type CartStatus } from "@/lib/collection/status";
-import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
+import { formatRevision, formatSoftwareVersion, PLATFORM_LABEL } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 
 type PlatformFilter = "all" | Platform;
@@ -73,11 +73,11 @@ const STATUS_META: Record<
 const TONE_CLASS = { warn: "text-newer", good: "text-complete", danger: "text-danger", muted: "text-muted" } as const;
 
 const COLUMNS: { key: SortKey; label: string; className?: string }[] = [
-  { key: "gameName", label: "Game", className: "w-[38%] pl-4 sm:pl-5" },
+  { key: "gameName", label: "Game", className: "w-[36%] pl-4 sm:pl-5" },
   { key: "region", label: "Region", className: "hidden min-[490px]:table-cell" },
   { key: "mine", label: "Mine" },
   { key: "latest", label: "Latest" },
-  { key: "version", label: "On cart", className: "hidden sm:table-cell" },
+  { key: "version", label: "Software", className: "hidden sm:table-cell" },
   { key: "status", label: "Status" },
 ];
 
@@ -108,7 +108,7 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "region", label: "Region" },
   { key: "mine", label: "Mine" },
   { key: "latest", label: "Latest" },
-  { key: "version", label: "On-cart version" },
+  { key: "version", label: "Software version" },
 ];
 
 export function CollectionLedger({ carts }: { carts: LedgerCartView[] }) {
@@ -487,6 +487,13 @@ function StatusLabel({ cart }: { cart: LedgerCartView }) {
 
 function LedgerRow({ cart, boxTransitionName }: { cart: LedgerCartView; boxTransitionName?: string }) {
   const ctl = useCartControls(cart);
+  const ownedVersion = formatSoftwareVersion(cart.ownedVersionOnCart);
+  const ownedDownload = cart.ownedCompleteOnCart
+    ? "Complete"
+    : cart.ownedDownloadSize
+      ? `${cart.ownedDownloadSize} download`
+      : "";
+  const latestVersion = formatSoftwareVersion(cart.latestVersionOnCart);
 
   return (
     <Fragment>
@@ -519,17 +526,34 @@ function LedgerRow({ cart, boxTransitionName }: { cart: LedgerCartView; boxTrans
 
           <td className="hidden px-2.5 py-3 text-ink min-[490px]:table-cell sm:px-3">{cart.region}</td>
 
-          <td className="code px-2.5 py-3 text-ink sm:px-3">{formatMine(cart)}</td>
+          <td className="px-2.5 py-3 text-ink sm:px-3">
+            <span className="code block">{formatMine(cart)}</span>
+            {(ownedVersion || ownedDownload) && (
+              <small className="block text-xs text-muted">
+                {ownedVersion && <span className="code">{ownedVersion}</span>}
+                {ownedVersion && ownedDownload && " · "}
+                {ownedDownload && (
+                  <span className={cart.ownedCompleteOnCart ? "font-semibold text-complete" : undefined}>{ownedDownload}</span>
+                )}
+              </small>
+            )}
+          </td>
 
           <td className="code px-2.5 py-3 font-extrabold text-ink sm:px-3">{formatLatest(cart)}</td>
 
           <td className="hidden px-2.5 py-3 sm:table-cell sm:px-3">
-            {cart.latestVersionOnCart ? (
-              <span className="code">v{cart.latestVersionOnCart}</span>
+            {latestVersion ? (
+              <span className="code block">{latestVersion}</span>
             ) : (
               <span className="text-muted">—</span>
             )}
-            {cart.latestCompleteOnCart && <small className="block text-xs font-semibold text-complete">Complete</small>}
+            {cart.latestCompleteOnCart ? (
+              <small className="block text-xs font-semibold text-complete">Complete</small>
+            ) : cart.latestDownloadSize ? (
+              <small className="block text-xs text-muted">{cart.latestDownloadSize} download</small>
+            ) : cart.latestRevision !== null || cart.latestIsKeyCard ? (
+              <small className="block text-xs text-muted">Download needed</small>
+            ) : null}
           </td>
 
           <td className="px-2.5 py-3 sm:px-3">
@@ -578,6 +602,8 @@ function LedgerListItem({ cart }: { cart: LedgerCartView }) {
   const status = STATUS_META[cart.status];
   const mine = formatMineShort(cart);
   const latest = formatLatest(cart);
+  const ownedVersion = formatSoftwareVersion(cart.ownedVersionOnCart);
+  const latestVersion = formatSoftwareVersion(cart.latestVersionOnCart);
 
   return (
     <ViewTransition name={`cart-item-${cart.id}`} default="ledger-row">
@@ -619,21 +645,41 @@ function LedgerListItem({ cart }: { cart: LedgerCartView }) {
                 <StatusLabel cart={cart} />
               </dd>
               <dt className="text-muted">Mine</dt>
-              <dd className="code text-ink [overflow-wrap:anywhere]">{formatMine(cart)}</dd>
-              <dt className="text-muted">Latest</dt>
-              <dd className="code font-extrabold text-ink">{latest}</dd>
-              <dt className="text-muted">On cart</dt>
-              <dd className="text-ink">
-                {cart.latestVersionOnCart ? (
-                  <span className="code">v{cart.latestVersionOnCart}</span>
-                ) : (
-                  <span className="text-muted">—</span>
-                )}
-                {cart.latestCompleteOnCart && (
+              <dd className="text-ink [overflow-wrap:anywhere]">
+                <span className="code">{formatMine(cart)}</span>
+                {ownedVersion && <span className="code ml-2 text-muted">{ownedVersion}</span>}
+                {cart.ownedCompleteOnCart ? (
                   <span className="ml-2 inline-flex rounded-full bg-complete-bg px-2 py-px text-[0.75rem] font-semibold text-complete">
                     Complete on cart
                   </span>
+                ) : cart.ownedDownloadSize ? (
+                  <span className="ml-2 inline-flex rounded-full border border-line px-2 py-px text-[0.75rem] font-semibold text-muted">
+                    {cart.ownedDownloadSize} download
+                  </span>
+                ) : null}
+              </dd>
+              <dt className="text-muted">Latest</dt>
+              <dd className="code font-extrabold text-ink">{latest}</dd>
+              <dt className="text-muted">Software</dt>
+              <dd className="text-ink">
+                {latestVersion ? (
+                  <span className="code">{latestVersion}</span>
+                ) : (
+                  <span className="text-muted">—</span>
                 )}
+                {cart.latestCompleteOnCart ? (
+                  <span className="ml-2 inline-flex rounded-full bg-complete-bg px-2 py-px text-[0.75rem] font-semibold text-complete">
+                    Complete on cart
+                  </span>
+                ) : cart.latestDownloadSize ? (
+                  <span className="ml-2 inline-flex rounded-full border border-line px-2 py-px text-[0.75rem] font-semibold text-muted">
+                    {cart.latestDownloadSize} download
+                  </span>
+                ) : cart.latestRevision !== null || cart.latestIsKeyCard ? (
+                  <span className="ml-2 inline-flex rounded-full border border-line px-2 py-px text-[0.75rem] font-semibold text-muted">
+                    Download needed
+                  </span>
+                ) : null}
               </dd>
               {cart.note && (
                 <>

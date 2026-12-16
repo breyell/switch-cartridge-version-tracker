@@ -1,10 +1,15 @@
 import { SITE_NAME } from "@/lib/auth/auth";
-import { PLATFORM_LABEL, formatRevision } from "@/lib/sheet/format";
+import { PLATFORM_LABEL, cleanDownloadSize, formatRevision, formatSoftwareVersion } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 import type { DigestItem } from "./match";
 import { versionHref } from "@/lib/collection/links";
 
-export type DigestEntry = DigestItem & { gameName: string; platform: Platform };
+export type DigestEntry = DigestItem & {
+  gameName: string;
+  platform: Platform;
+  versionOnCart?: string;
+  downloadSize?: string;
+};
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -24,10 +29,13 @@ export function renderDigest(input: { items: DigestEntry[]; appUrl: string; unsu
   const subject = `${SITE_NAME}: ${n} cartridge update${n === 1 ? "" : "s"}`;
   const collectionUrl = `${input.appUrl}/collection`;
   const lines = input.items.map((i) => {
-    const rev = `Rev ${formatRevision(i.revisionNumber, i.platform)}`;
+    const version = formatSoftwareVersion(i.versionOnCart);
+    const rev = `Rev ${formatRevision(i.revisionNumber, i.platform)}${version ? ` (${version})` : ""}`;
+    const downloadSize = i.completeOnCart ? "" : cleanDownloadSize(i.downloadSize);
     return {
       i,
       rev,
+      downloadSize,
       url: `${input.appUrl}${versionHref(i.gameId)}`,
       label: `${i.gameName} (${PLATFORM_LABEL[i.platform]}, ${i.region})`,
     };
@@ -36,8 +44,8 @@ export function renderDigest(input: { items: DigestEntry[]; appUrl: string; unsu
   const text = [
     `New cartridge revisions were recorded for ${n === 1 ? "a game" : `${n} games`} you follow:`,
     "",
-    ...lines.flatMap(({ i, rev, url, label }) => [
-      `- ${label}: ${rev}${i.completeOnCart ? " — Complete on cart" : ""}`,
+    ...lines.flatMap(({ i, rev, downloadSize, url, label }) => [
+      `- ${label}: ${rev}${i.completeOnCart ? " — Complete on cart" : downloadSize ? ` — ${downloadSize} download` : ""}`,
       `  ${WHY[i.reason]}. ${url}`,
     ]),
     "",
@@ -47,9 +55,13 @@ export function renderDigest(input: { items: DigestEntry[]; appUrl: string; unsu
 
   const rows = lines
     .map(
-      ({ i, rev, url, label }) => `<li style="margin:0 0 12px">
+      ({ i, rev, downloadSize, url, label }) => `<li style="margin:0 0 12px">
   <a href="${escapeHtml(url)}"><strong>${escapeHtml(label)}</strong></a>: ${escapeHtml(rev)}${
-    i.completeOnCart ? ' <span style="color:#15803d;font-weight:600">Complete on cart</span>' : ""
+    i.completeOnCart
+      ? ' <span style="color:#15803d;font-weight:600">Complete on cart</span>'
+      : downloadSize
+        ? ` <span style="color:#555">— ${escapeHtml(downloadSize)} download</span>`
+        : ""
   }<br><span style="color:#555">${escapeHtml(WHY[i.reason])}</span>
 </li>`,
     )

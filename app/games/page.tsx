@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CompleteBadge, KeyCardTag } from "@/components/Badges";
+import { CompleteBadge, DownloadBadge, KeyCardTag } from "@/components/Badges";
 import { BoxThumb } from "@/components/BoxThumb";
 import { BrowseFilters } from "@/components/BrowseFilters";
 import { RememberBrowse } from "@/components/BrowseReturn";
@@ -13,6 +13,7 @@ import { PAGE_SIZE, searchGames } from "@/lib/collection/queries";
 import { browseRowHref } from "@/lib/collection/links";
 import { getDb } from "@/lib/db/client";
 import { shortVersions } from "@/lib/sheet/family";
+import { formatSoftwareVersion } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 
 export const metadata = { title: "Browse games" };
@@ -211,7 +212,7 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
                     </span>
                   </span>
 
-                  <RowFacts g={g} className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:flex-nowrap sm:justify-end" />
+                  <RowFacts g={g} className="col-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:col-start-auto sm:justify-end md:flex-nowrap" />
                   <ChevronRightIcon className="hidden size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-action-text sm:block" />
                 </Link>
               </li>
@@ -259,7 +260,9 @@ export default async function Browse({ searchParams }: { searchParams: Promise<R
 
 /** The revision shown and its badges, scoped to the edition and region the row describes. */
 function RowFacts({ g, className }: { g: Awaited<ReturnType<typeof enrichBrowseGames>>[number]; className: string }) {
-  if (!g.latestRevision && g.shownKeyCards === "none" && !g.shownComplete) return null;
+  const version = formatSoftwareVersion(g.shownVersion);
+  const needsDownload = !g.shownComplete && g.shownKeyCards !== "all" && Boolean(g.latestRevision);
+  if (!g.latestRevision && !version && g.shownKeyCards === "none" && !g.shownComplete) return null;
   return (
     <span className={className}>
       {g.latestRevision && (
@@ -268,8 +271,18 @@ function RowFacts({ g, className }: { g: Awaited<ReturnType<typeof enrichBrowseG
           Rev {g.latestRevision}
         </b>
       )}
+      {version && (
+        <span title={version} className="code max-w-[11rem] truncate text-[0.86rem] font-semibold text-muted">
+          {version}
+        </span>
+      )}
       {g.shownKeyCards !== "none" && <KeyCardTag some={g.shownKeyCards === "some"} />}
-      {g.shownComplete && <CompleteBadge />}
+      {g.shownKeyCards === "all" && g.shownDownloadSize && (
+        <span className="inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap text-muted">
+          {g.shownDownloadSize} download
+        </span>
+      )}
+      {g.shownComplete ? <CompleteBadge /> : needsDownload ? <DownloadBadge size={g.shownDownloadSize} /> : null}
     </span>
   );
 }

@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db/client";
 import { emailEnabled } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { imageKeysFor } from "@/lib/images/queries";
-import { formatRevision, PLATFORM_LABEL } from "@/lib/sheet/format";
+import { formatRevision, formatSoftwareVersion, PLATFORM_LABEL } from "@/lib/sheet/format";
 
 export const metadata = { title: "Recent changes" };
 
@@ -88,6 +88,7 @@ export default async function Changes() {
                         ownedRev !== undefined && c.revisionNumber !== null && c.revisionNumber > ownedRev;
                       const formattedRev =
                         c.revisionNumber !== null ? formatRevision(c.revisionNumber, c.platform) : null;
+                      const version = formatSoftwareVersion(c.versionOnCart);
 
                       return (
                         <Link
@@ -135,8 +136,12 @@ export default async function Changes() {
                               {/* One line says what happened; the revision line above says which print. */}
                               <span>
                                 {c.kind === "new_revision" ? "New revision" : "New region"}
-                                {c.completeOnCart ? " · complete on cart" : ""}
-                                {c.versionOnCart ? ` · v${c.versionOnCart}` : ""}
+                                {c.completeOnCart
+                                  ? " · complete on cart"
+                                  : c.downloadSize
+                                    ? ` · ${c.downloadSize} download`
+                                    : ""}
+                                {version ? ` · ${version}` : ""}
                               </span>
                             </span>
                           </span>

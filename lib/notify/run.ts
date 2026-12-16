@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
-import { changeEvent, game, notificationPref, notificationSent, ownedCart, user, watch } from "@/lib/db/schema";
+import { cartRevision, changeEvent, game, notificationPref, notificationSent, ownedCart, user, watch } from "@/lib/db/schema";
 import type { Db } from "@/lib/db/types";
+import { cleanDownloadSize, cleanVersionOnCart } from "@/lib/sheet/format";
 import type { NotificationChannel } from "./channel";
 import { type DigestEntry, renderDigest } from "./digest";
 import { matchEvents } from "./match";
@@ -57,6 +58,37 @@ export async function sendDigests(
       .map((g) => [g.id, g]),
   );
 
+  const revDetails = new Map<string, { versionOnCart: string; downloadSize: string }>();
+  const revRows = await db
+    .selectDistinct({
+      gameId: cartRevision.gameId,
+      region: cartRevision.region,
+      revisionNumber: cartRevision.revisionNumber,
+      versionOnCart: cartRevision.versionOnCart,
+      downloadSize: cartRevision.downloadSize,
+      completeOnCart: cartRevision.completeOnCart,
+    })
+    .from(cartRevision)
+    .innerJoin(
+      changeEvent,
+      and(
+        eq(changeEvent.gameId, cartRevision.gameId),
+        eq(changeEvent.region, cartRevision.region),
+        eq(changeEvent.revisionNumber, cartRevision.revisionNumber),
+      ),
+    )
+    .where(and(recent, eq(cartRevision.isCurrent, true)));
+  for (const row of revRows) {
+    if (!row.region || row.revisionNumber === null) continue;
+    const key = `${row.gameId}|${row.region}|${row.revisionNumber}`;
+    if (!revDetails.has(key)) {
+      revDetails.set(key, {
+        versionOnCart: cleanVersionOnCart(row.versionOnCart),
+        downloadSize: row.completeOnCart ? "" : cleanDownloadSize(row.downloadSize),
+      });
+    }
+  }
+
   const userIds = [...byUser.keys()];
   const recipients = [];
   for (let i = 0; i < userIds.length; i += IN_CHUNK) {
@@ -78,7 +110,14 @@ export async function sendDigests(
   for (const r of eligible) {
     const items: DigestEntry[] = byUser.get(r.id)!.map((it) => {
       const g = games.get(it.gameId)!;
-      return { ...it, gameName: g.name, platform: g.platform };
+      const detail = revDetails.get(`${it.gameId}|${it.region}|${it.revisionNumber}`);
+      return {
+        ...it,
+        gameName: g.name,
+        platform: g.platform,
+        versionOnCart: detail?.versionOnCart,
+        downloadSize: detail?.downloadSize,
+      };
     });
     const token = await signUnsubscribeToken(r.id, opts.unsubscribeSecret);
     const unsubscribeUrl = `${opts.appUrl}/api/unsubscribe?token=${encodeURIComponent(token)}`;

@@ -78,7 +78,16 @@ test("setWatch upserts per game+region and removeWatch is owner-only", async () 
   await setWatch(t.db, "me", { gameId: ac, region: "EUR", completeOnly: true });
   const list = await getWatchlist(t.db, "me");
   expect(list).toHaveLength(1);
-  expect(list[0]).toMatchObject({ gameName: "Animal Crossing: New Horizons", region: "EUR", completeOnly: true, latestRevision: 9, hasComplete: false });
+  expect(list[0]).toMatchObject({
+    gameName: "Animal Crossing: New Horizons",
+    region: "EUR",
+    completeOnly: true,
+    latestRevision: 9,
+    hasComplete: false,
+    latestVersionOnCart: "1.8.0",
+    latestDownloadSize: "4.3 GB",
+    latestCompleteOnCart: false,
+  });
   expect(await removeWatch(t.db, "other", list[0].id)).toBe(false);
   expect(await removeWatch(t.db, "me", list[0].id)).toBe(true);
   expect(await t.db.select().from(watch)).toHaveLength(0);

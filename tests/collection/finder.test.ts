@@ -137,13 +137,23 @@ describe("getShowcaseCarts", () => {
 });
 
 describe("browse finder, ledger, and updates enrichment", () => {
-  test("searchGames supports cartridge codes and enrichBrowseGames adds box art, cart code, and latest rev", async () => {
+  test("searchGames supports cartridge codes and enrichBrowseGames adds box art, cart code, latest rev, software version, and download size", async () => {
     const { games, total } = await searchGames(t.db, { text: "LA-H-AACCA-EUR", page: 1 });
     expect(total).toBeGreaterThan(0);
     expect(games[0].title).toBe("1-2-Switch");
     const enriched = await enrichBrowseGames(t.db, games, { region: "EUR" });
     expect(enriched[0].cartCode).toBe("LA-H-AACCA-EUR");
     expect(enriched[0].latestRevision).toBe("001");
+    expect(enriched[0].shownVersion).toBe("1.1.0");
+    expect(enriched[0].shownDownloadSize).toBe("");
+
+    const ac = await searchGames(t.db, { text: "animal crossing new horizons", platform: "switch1", page: 1 });
+    const [acRow] = await enrichBrowseGames(t.db, ac.games, { platform: "switch1", region: "USA" });
+    expect(acRow).toMatchObject({ latestRevision: "009", shownVersion: "1.8.0", shownDownloadSize: "4.3 GB", shownComplete: false });
+
+    const pokopia = await searchGames(t.db, { text: "pokemon pokopia", page: 1 });
+    const [pokopiaRow] = await enrichBrowseGames(t.db, pokopia.games, { region: "JPN" });
+    expect(pokopiaRow).toMatchObject({ shownKeyCards: "all", shownVersion: "", shownDownloadSize: "6.2 GB" });
   });
 
   test("enrichBrowseGames scopes the complete-on-cart badge to the region shown", async () => {
@@ -160,8 +170,8 @@ describe("browse finder, ledger, and updates enrichment", () => {
       const [usa] = await enrichBrowseGames(own.db, games, { region: "USA" });
       const [eur] = await enrichBrowseGames(own.db, games, { region: "EUR" });
       expect(games[0].hasComplete).toBe(true);
-      expect(usa).toMatchObject({ shownRegion: "USA", shownComplete: false, shownKeyCards: "none" });
-      expect(eur).toMatchObject({ shownRegion: "EUR", shownComplete: true });
+      expect(usa).toMatchObject({ shownRegion: "USA", shownComplete: false, shownKeyCards: "none", shownVersion: "1.0.0", shownDownloadSize: "1.3 GB" });
+      expect(eur).toMatchObject({ shownRegion: "EUR", shownComplete: true, shownVersion: "1.1.0", shownDownloadSize: "" });
     } finally {
       await own.dispose();
     }
@@ -212,17 +222,25 @@ describe("browse finder, ledger, and updates enrichment", () => {
     const ledger = await enrichCollectionForLedger(t.db, base);
     expect(ledger).toHaveLength(1);
     expect(ledger[0].boxImage).toBe("gametdb/box/US/ACBAA.webp");
-    expect(ledger[0].latestVersionOnCart).toBeTruthy();
+    expect(ledger[0].latestVersionOnCart).toBe("1.8.0");
+    expect(ledger[0].latestDownloadSize).toBe("4.3 GB");
+    expect(ledger[0].ownedVersionOnCart).toBe("1.0.0");
+    expect(ledger[0].ownedDownloadSize).toBe("");
   });
 
-  test("enrichChangeEvents attaches box art and version on cart", async () => {
+  test("enrichChangeEvents attaches box art, version on cart, and required download size", async () => {
     const tabs = fixtureTabs();
     tabs["0"] = tabs["0"].replace("1-2-Switch,001,1.1.0,No,N/A,EUR", "1-2-Switch,002,1.2.0,No,N/A,EUR");
+    tabs["0"] = tabs["0"].replace("Animal Crossing: New Horizons,009,1.8.0,Yes,4.3 GB,EUR", "Animal Crossing: New Horizons,010,2.0.0,Yes,2.5 GB,EUR");
     await runSync(t.db, { fetcher: sheetFetcher(tabs), now: 2000 });
     const raw = await recentChanges(t.db, 5);
     expect(raw.length).toBeGreaterThan(0);
     const enriched = await enrichChangeEvents(t.db, raw);
     const oneTwo = enriched.find((c) => c.gameName === "1-2-Switch");
     expect(oneTwo?.versionOnCart).toBe("1.2.0");
+    expect(oneTwo?.downloadSize).toBe("");
+    const ac = enriched.find((c) => c.gameName === "Animal Crossing: New Horizons");
+    expect(ac?.versionOnCart).toBe("2.0.0");
+    expect(ac?.downloadSize).toBe("2.5 GB");
   });
 });

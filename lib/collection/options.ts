@@ -1,4 +1,4 @@
-import { formatRevision } from "@/lib/sheet/format";
+import { cleanDownloadSize, formatRevision, formatSoftwareVersion } from "@/lib/sheet/format";
 import type { Platform } from "@/lib/sheet/types";
 import type { RevisionChoice } from "./collection";
 import type { RevisionRow } from "./queries";
@@ -20,19 +20,23 @@ export function revisionOptions(game: GameForOptions, region: string): RevisionO
   const current = game.regions.find((r) => r.region === region)?.rows ?? [];
   const seen = new Set<string>();
   const opts: RevisionOption[] = [];
-  const add = (r: RevisionRow, suffix: string) => {
+  const add = (r: RevisionRow, suffix: string, includeDownload: boolean) => {
     if (r.revisionNumber === null || r.isKeyCard) return;
     const value = `known:${r.revisionNumber}:${r.revisionExtra}`;
     if (seen.has(value)) return;
     seen.add(value);
     const extra = r.revisionExtra ? ` ${r.revisionExtra}` : "";
-    const version = r.versionOnCart && r.versionOnCart !== "-" ? `, v${r.versionOnCart}` : "";
-    opts.push({ value, label: `Rev ${formatRevision(r.revisionNumber, game.platform)}${extra}${version}${suffix}` });
+    const formattedVersion = formatSoftwareVersion(r.versionOnCart);
+    const version = formattedVersion ? `, ${formattedVersion}` : "";
+    const size = includeDownload && !r.completeOnCart ? cleanDownloadSize(r.downloadSize) : "";
+    const download = includeDownload ? (r.completeOnCart ? ", complete on cart" : size ? `, ${size} download` : "") : "";
+    opts.push({ value, label: `Rev ${formatRevision(r.revisionNumber, game.platform)}${extra}${version}${download}${suffix}` });
   };
-  [...current].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, ""));
-  [...game.past].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, " (earlier print)"));
+  [...current].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, "", true));
+  [...game.past].sort((a, b) => (b.revisionNumber ?? -1) - (a.revisionNumber ?? -1)).forEach((r) => add(r, " (earlier print)", false));
   opts.push({ value: "unknown", label: "I don’t know my revision" });
-  const keyCard = { value: "key_card", label: "Game-key card" };
+  const keyCardSize = current.filter((r) => r.isKeyCard).map((r) => cleanDownloadSize(r.downloadSize)).find(Boolean) ?? "";
+  const keyCard = { value: "key_card", label: keyCardSize ? `Game-key card (${keyCardSize} download)` : "Game-key card" };
   // Where the region only has key cards, that's what the user owns: make it the default choice.
   if (current.length && current.every((r) => r.isKeyCard)) opts.unshift(keyCard);
   else if (current.some((r) => r.isKeyCard)) opts.push(keyCard);
